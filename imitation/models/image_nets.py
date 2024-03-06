@@ -1,8 +1,11 @@
 import torch
 import torch.nn as nn
 import math
+import numpy as np
+import cv2
 from torchvision import transforms
 from torchvision import models as vision_models
+from imitation.utils.torch_utils import Interpolate
 
 # Resnet
 class ResNet18Conv(nn.Module):
@@ -62,13 +65,79 @@ class VisionTransformer(nn.Module):
         self.net = None
 
 
+class ImageDecoder(nn.Module):
+
+    def __init__(self, input_dim, img_shape):
+        super().__init__()
+
+        start_channels = 128
+        net = [nn.Linear(input_dim, 2048), nn.ReLU(), nn.Unflatten(1, (start_channels, 4, 4))]
+        
+        c, w, h = img_shape
+        assert w == h, 'width and height must be the same'
+        
+        size_upper_bound = (int(np.log2(w)) - 2)
+
+        for i in range(size_upper_bound):
+            out_channels = max(4, start_channels//2)
+
+            net.append(Interpolate(scale_factor=2)) 
+            net.append(nn.Conv2d(in_channels=start_channels, out_channels=out_channels, kernel_size=3, stride=1, padding=1))
+            net.append(nn.BatchNorm2d(out_channels))
+            net.append(nn.ReLU())
+
+            start_channels = max(4, start_channels//2)
+        
+        net.extend([
+                    Interpolate(size=(w, h)),
+                    nn.Conv2d(in_channels=start_channels, out_channels=c, kernel_size=3, stride=1, padding=1),
+                    nn.Sigmoid()
+                ])
+
+        self.net = nn.Sequential(*net)
+
+    def forward(self, x):
+        return self.net(x)
+
+
+class AutoEncoders(nn.Module):
+    def __init__(self, img_shape):
+        super().__init__()
+
+        self.encoder = ResNet18Conv()
+        encoder_shape = self.encoder.output_shape(img_shape)
+        self.decoder = ImageDecoder(np.prod(encoder_shape), img_shape)
+
+    def forward(self, x):
+        return self.decoder(torch.flatten(self.encoder(x), start_dim=1))
 
 if __name__=="__main__":
 
-    dummy_batch = torch.randn(64, 3, 84, 84)
+    import h5py
+    with h5py.File('../data/color_lift_n50.h5', 'r') as f:
+        images = f['data']['demo_0']['obs']['agentview_image'][:]
 
-    net = ResNet18Conv()
+    images = torch.tensor(images, dtype=torch.float32, requires_grad=False).permute(0,3,1,2)/255
+    img_shape = images.shape[1:]
 
-    output = net(dummy_batch)
 
-    print(output.shape)
+    autoencoder = AutoEncoders(img_shape)
+    out = autoencoder(images)
+
+    optim = torch.optim.Adam(autoencoder.parameters(), lr=1e-4)
+    loss_fn = nn.MSELoss()
+
+    for i in range(500):
+        optim.zero_grad()
+        out = autoencoder(images)
+        loss = loss_fn(out, images)
+        loss.backward()
+        optim.step()
+        print(loss.item())
+
+        out = out.cpu().detach().numpy()
+
+        cv2.imshow('a', np.concatenate([images[0].cpu().detach().numpy().transpose(1,2,0), out[0].transpose(1,2,0)], axis=1))
+        cv2.waitKey(1)
+
+    
