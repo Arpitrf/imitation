@@ -83,17 +83,6 @@ class ResNet34Conv(nn.Module):
         self.nets = torch.nn.Sequential(*(list(net.children())[:-2]))
 
     def output_shape(self, input_shape):
-        """
-        Function to compute output shape from inputs to this module. 
-
-        Args:
-            input_shape (iterable of int): shape of input. Does not include batch dimension.
-                Some modules may not need this argument, if their output does not depend 
-                on the size of the input, or if they assume fixed size input.
-
-        Returns:
-            out_shape ([int]): list of integers corresponding to output shape
-        """
         assert(len(input_shape) == 3)
         out_h = int(math.ceil(input_shape[1] / 32.))
         out_w = int(math.ceil(input_shape[2] / 32.))
@@ -110,10 +99,24 @@ class ResNet34Conv(nn.Module):
 # ViT
 class VisionTransformer(nn.Module):
 
-    def __init__(self):
-        super(ResNet18Conv, self).__init__()
-        self.net = None
+    def __init__(self, model_name, pretrained):
+        super(VisionTransformer, self).__init__()
+        import timm
+        self.net = nn.Sequential(
+            transforms.Resize((224, 224)),
+            timm.create_model(
+                model_name=model_name,
+                pretrained=pretrained,
+                global_pool='', # '' means no pooling
+                num_classes=0            # remove classification layer
+            ),
+        )
 
+    def output_shape(self, input_shape):
+        return 768
+
+    def forward(self, x):
+        return self.net(x)[:, 0, :]
 
 class ImageDecoder(nn.Module):
 
@@ -158,7 +161,7 @@ class AutoEncoders(nn.Module):
     def __init__(self, img_shape):
         super().__init__()
 
-        self.encoder = ResNet34Conv()
+        self.encoder = VisionTransformer('vit_base_patch16_clip_224.openai', False)
         encoder_shape = self.encoder.output_shape(img_shape)
         self.decoder = ImageDecoder(np.prod(encoder_shape), img_shape)
 
@@ -167,12 +170,17 @@ class AutoEncoders(nn.Module):
 
 if __name__=="__main__":
 
-    import h5py
+    # images = torch.rand(32, 3, 224, 224)
+    # vit = VisionTransformer('vit_base_patch16_clip_224.openai', True)
+    # print(vit(images).shape)
+    # exit(0)
 
+    import h5py
+    
     train, val = [], []
-    with h5py.File('../data/color_lift_n100.h5', 'r') as f:
-        for i in range(100):
-            if i < 90:
+    with h5py.File('../data/color_lift_n50.h5', 'r') as f:
+        for i in range(50):
+            if i < 45:
                 train.append(f['data'][f'demo_{i}']['obs']['agentview_image'][:])
             else:
                 val.append(f['data'][f'demo_{i}']['obs']['agentview_image'][:])
@@ -196,6 +204,7 @@ if __name__=="__main__":
     for i in range(1000):
         total_loss = 0
         for batch in dataloader:
+            print(batch[0].shape)
             optim.zero_grad()
             out = autoencoder(batch[0])
             loss = loss_fn(out, batch[0])
