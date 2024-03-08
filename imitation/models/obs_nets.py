@@ -1,0 +1,103 @@
+import numpy as np
+import torch
+import torch.nn as nn
+from imitation.utils.torch_utils import IdentityObsEncoder
+from imitation.models.base_nets import MLP
+
+class ObservationEncoder(nn.Module):
+
+    def __init__(
+            self,
+            config,
+            keys_to_shapes,
+            return_dict=False,
+        ):
+        super(ObservationEncoder, self).__init__()
+        self.return_dict = return_dict
+        self.keys_to_shapes = keys_to_shapes
+
+        print(keys_to_shapes)
+
+        self.obs_to_nets = nn.ModuleDict()
+        for modality, obs_keys in config.obs.items():
+            for obs_key in obs_keys:
+                if modality == 'low_dim':
+                    if config.encoder[modality].core_class is None:
+                        self.obs_to_nets[obs_key] = IdentityObsEncoder(input_shape=self.keys_to_shapes[obs_key])
+                    else:
+                        self.obs_to_nets[obs_key] = config.encoder[modality].core_class(
+                            input_shape=self.keys_to_shapes[obs_key], **config.encoder[modality].core_kwargs
+                        )
+
+                elif modality == 'rgb':
+                    self.obs_to_nets[obs_key] = config.encoder[modality].core_class(
+                            input_shape=self.keys_to_shapes[obs_key], **config.encoder[modality].core_kwargs
+                        )
+                    
+                elif modality == 'depth':
+                    pass
+                else:
+                    raise ValueError(f"Modality {modality} not supported")
+                    
+
+    def output_shape(self):
+        output_shape_map = {k: v.output_shape() for k, v in self.obs_to_nets.items()}
+
+        if self.return_dict:
+            return output_shape_map
+        
+        print(output_shape_map)
+        feture_dim = 0
+        for k, v in output_shape_map.items():
+            feture_dim += np.prod(v)
+
+        return feture_dim
+    
+    def forward(self, obs_dict):
+        if self.return_dict:
+            return {k: v(obs_dict[k]) for k, v in self.obs_to_nets.items()}
+        else:
+            return torch.cat([v(obs_dict[k]) for k, v in self.obs_to_nets.items()], dim=-1)
+
+
+class VisionCore(nn.Module):
+    def __init__(self,
+                 input_shape,
+                 backbone_class,
+                 pool_class,
+                 backbone_kwargs=None,
+                 pool_kwargs=None,
+                 flatten=True,
+                 feature_dim=64):
+
+        super(VisionCore, self).__init__()
+
+        self.input_shape = input_shape
+        self.flatten = flatten
+        self.feature_dim = feature_dim
+
+        if backbone_kwargs is None:
+            backbone_kwargs = {}
+        
+        backbone_kwargs['input_channel'] = self.input_shape[0]
+        backbone = backbone_class(**backbone_kwargs)
+        net_list = [backbone]
+        feat_shape = backbone.output_shape(self.input_shape)
+        
+        # pooling skipped for now
+
+        net_list.append(nn.Flatten(start_dim=1, end_dim=-1))
+        net_list.append(nn.Linear(np.prod(feat_shape), self.feature_dim))
+
+        self.nets = nn.Sequential(*net_list)
+    
+    def output_shape(self):
+        return [self.feature_dim]
+
+    def forward(self, inputs):
+        return self.nets(inputs)
+
+class LowDimCore(MLP):
+
+    def __init__(self, input_shape, output_dim, hidden_units=[32, 32], normalization=None, activation=nn.ReLU(), output_activation=None):
+        super(LowDimCore, self).__init__(input_dim=input_shape[0], output_dim=output_dim, hidden_units=hidden_units, normalization=normalization, activation=activation, output_activation=output_activation)
