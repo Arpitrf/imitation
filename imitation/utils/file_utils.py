@@ -8,6 +8,13 @@ def get_all_obs_keys_from_config(config):
         all_obs_keys.extend(obs_keys)
     return all_obs_keys
 
+def get_obs_key_to_modality_from_config(config):
+    obs_key_to_modality = {}
+    for modality, obs_keys in config.obs.items():
+        for obs_key in obs_keys:
+            obs_key_to_modality[obs_key] = modality
+    return obs_key_to_modality
+
 def get_shape_metadata_from_dataset(dataset_path, all_obs_keys=None):
     """
     Retrieves shape metadata from dataset.

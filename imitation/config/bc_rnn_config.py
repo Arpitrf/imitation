@@ -2,14 +2,38 @@ from imitation.utils.general_utils import AttrDict
 from imitation.algo.bc_rnn import BC_RNN_GMM
 from imitation.models.image_nets import ResNet18
 from imitation.models.obs_nets import VisionCore, LowDimCore
+from imitation.utils.dataset import SequenceDatasetMultiFile
 import torch.nn as nn
 
-train = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n100.h5"],
+train_config = AttrDict(
     output_dir="",
-    batch_size=32,
+    batch_size=16,
     num_epochs=100,
-    seq_length=10,
+    epoch_every_n_steps=500,
+    log_every_n_epochs=1,
+    seed=1
+)
+
+data_config = AttrDict(
+    data=["/home/shivin/Desktop/imitation/data/color_lift_n100.h5"],
+    dataset_class=SequenceDatasetMultiFile,
+    dataset_kwargs=dict(
+        seq_length=10,
+        pad_seq_length=True,
+        frame_stack=1,
+        pad_frame_stack=True,
+        dataset_keys=['actions'],
+        hdf5_cache_mode='low_dim',
+        hdf5_use_swmr=True
+    ),
+    num_workers=2
+)
+
+policy_config = AttrDict(
+    policy_class=BC_RNN_GMM,
+    horizon=10,
+    hidden_dim=1000,
+    num_layers=2,
 )
 
 observation_config = AttrDict(
@@ -53,16 +77,9 @@ observation_config = AttrDict(
     )
 )
 
-
-policy_config = AttrDict(
-    policy_class=BC_RNN_GMM,
-    horizon=10,
-    hidden_dim=1000,
-    num_layers=2,
-)
-
 config = AttrDict(
-    train_config=train,
+    train_config=train_config,
+    data_config=data_config,
     observation_config=observation_config,
     policy_config=policy_config,
 )

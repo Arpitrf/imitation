@@ -4,22 +4,49 @@ to fetch batches from hdf5 files.
 """
 import os
 import h5py
+from tqdm import tqdm
 import numpy as np
 from copy import deepcopy
 from contextlib import contextmanager
 
 import torch.utils.data
 
-import robomimic.utils.tensor_utils as TensorUtils
-import robomimic.utils.obs_utils as ObsUtils
-import robomimic.utils.log_utils as LogUtils
+from imitation.utils.tensor_utils import pad_sequence
 
+class LoadAllDataset(torch.utils.data.Dataset):
+
+    def __init__(self, data_path) -> None:
+        super(LoadAllDataset, self).__init__()
+        
+        train = {'obs': {}, 'actions': []}
+        with h5py.File(data_path, 'r') as f:
+            for i in range(100):
+                for k in f['data'][f'demo_{i}']['obs'].keys():
+                    if k not in train['obs']:
+                        train['obs'][k] = []
+                    train['obs'][k].append(f['data'][f'demo_{i}']['obs'][k][:])
+                train['actions'].append(f['data'][f'demo_{i}']['actions'][:])
+
+        for k in train['obs']:
+            train['obs'][k] = torch.tensor(np.concatenate(train['obs'][k]), dtype=torch.float32, requires_grad=False)
+            if 'image' in k:
+                train['obs'][k] = train['obs'][k]/255#.permute(0,3,1,2)/255
+                
+        train['actions'] = torch.tensor(np.concatenate(train['actions']), dtype=torch.float32, requires_grad=False)
+
+        self.train = train
+    
+    def __len__(self):
+        return len(self.train['actions'])
+
+    def __getitem__(self, index):
+        return {'obs': {k: v[index] for k, v in self.train['obs'].items()}, 'actions': self.train['actions'][index]}
 
 class SequenceDatasetMultiFile(torch.utils.data.Dataset):
     def __init__(
         self,
-        hdf5_path,
-        obs_keys,
+        data_paths,
+        obs_keys_to_modality,
         dataset_keys,
         frame_stack=1,
         seq_length=1,
@@ -31,7 +58,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         hdf5_use_swmr=True,
         hdf5_normalize_obs=False,
         filter_by_attribute=None,
-        load_next_obs=True,
+        load_next_obs=False,
     ):
         """
         Dataset class for fetching sequences of experience.
@@ -82,9 +109,9 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         """
         super(SequenceDatasetMultiFile, self).__init__()
 
-        assert isinstance(hdf5_path, list), "hdf5_path must be a list of paths"
+        assert isinstance(data_paths, list), "data_paths must be a list of paths"
 
-        self.hdf5_paths = [os.path.expanduser(hdf5_pth) for hdf5_pth in hdf5_path]
+        self.hdf5_paths = [os.path.expanduser(hdf5_pth) for hdf5_pth in data_paths]
         self.hdf5_use_swmr = hdf5_use_swmr
         self.hdf5_normalize_obs = hdf5_normalize_obs
         self._hdf5_files = None
@@ -96,7 +123,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         self.filter_by_attribute = filter_by_attribute
 
         # get all keys that needs to be fetched
-        self.obs_keys = tuple(obs_keys)
+        self.obs_keys = tuple(obs_keys_to_modality.keys())
         self.dataset_keys = tuple(dataset_keys)
 
         self.n_frame_stack = frame_stack
@@ -130,7 +157,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
                 # only store low-dim observations
                 obs_keys_in_memory = []
                 for k in self.obs_keys:
-                    if ObsUtils.key_is_obs_modality(k, "low_dim"):
+                    if obs_keys_to_modality[k] == "low_dim":
                         obs_keys_in_memory.append(k)
             self.obs_keys_in_memory = obs_keys_in_memory
 
@@ -299,7 +326,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         for file_idx in range(len(demo_list)):
             print("SequenceDataset: loading dataset into memory...")
             all_data.append({})
-            for ep in LogUtils.custom_tqdm(demo_list[file_idx]):
+            for ep in tqdm(demo_list[file_idx]):
                 all_data[file_idx][ep] = {}
                 all_data[file_idx][ep]["attrs"] = {}
                 all_data[file_idx][ep]["attrs"]["num_samples"] = hdf5_files[file_idx]["data/{}".format(ep)].attrs["num_samples"]
@@ -357,12 +384,12 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         # with the previous statistics.
         ep = self.demos[0]
         obs_traj = {k: self.hdf5_file["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in self.obs_keys}
-        obs_traj = ObsUtils.process_obs_dict(obs_traj)
+        # obs_traj = ObsUtils.process_obs_dict(obs_traj)
         merged_stats = _compute_traj_stats(obs_traj)
         print("SequenceDataset: normalizing observations...")
-        for ep in LogUtils.custom_tqdm(self.demos[1:]):
+        for ep in tqdm(self.demos[1:]):
             obs_traj = {k: self.hdf5_file["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in self.obs_keys}
-            obs_traj = ObsUtils.process_obs_dict(obs_traj)
+            # obs_traj = ObsUtils.process_obs_dict(obs_traj)
             traj_stats = _compute_traj_stats(obs_traj)
             merged_stats = _aggregate_traj_stats(merged_stats, traj_stats)
 
@@ -532,7 +559,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
             data = self.get_dataset_for_ep(file_id, demo_id, k)
             seq[k] = data[seq_begin_index: seq_end_index]
 
-        seq = TensorUtils.pad_sequence(seq, padding=(seq_begin_pad, seq_end_pad), pad_same=True)
+        seq = pad_sequence(seq, padding=(seq_begin_pad, seq_end_pad), pad_same=True)
         pad_mask = np.array([0] * seq_begin_pad + [1] * (seq_end_index - seq_begin_index) + [0] * seq_end_pad)
         pad_mask = pad_mask[:, None].astype(bool)
 

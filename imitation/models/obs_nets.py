@@ -16,8 +16,6 @@ class ObservationEncoder(nn.Module):
         self.return_dict = return_dict
         self.keys_to_shapes = keys_to_shapes
 
-        print(keys_to_shapes)
-
         self.obs_to_nets = nn.ModuleDict()
         for modality, obs_keys in config.obs.items():
             for obs_key in obs_keys:
@@ -46,7 +44,6 @@ class ObservationEncoder(nn.Module):
         if self.return_dict:
             return output_shape_map
         
-        print(output_shape_map)
         feture_dim = 0
         for k, v in output_shape_map.items():
             feture_dim += np.prod(v)
@@ -86,7 +83,7 @@ class VisionCore(nn.Module):
         
         # pooling skipped for now
 
-        net_list.append(nn.Flatten(start_dim=1, end_dim=-1))
+        net_list.append(nn.Flatten(start_dim=-3, end_dim=-1))
         net_list.append(nn.Linear(np.prod(feat_shape), self.feature_dim))
 
         self.nets = nn.Sequential(*net_list)
