@@ -3,6 +3,7 @@ from tqdm import tqdm
 import torch
 from torch.utils.data import DataLoader
 from imitation.utils.general_utils import AttrDict
+from imitation.utils.obs_utils import process_obs_dict
 from imitation.utils.log_utils import log_value_in_dict, WandBLogger
 from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
 from imitation.utils.file_utils import get_all_obs_keys_from_config, get_shape_metadata_from_dataset, get_obs_key_to_modality_from_config
@@ -16,8 +17,8 @@ if use_accelerator:
 else:
     DEVICE = 'cuda'
 
-LOG = False
-WANDB_PROJECT_NAME = 'adv_il'
+LOG = True
+WANDB_PROJECT_NAME = 'imitation'
 WANDB_ENTITY_NAME = 'ut-robin'
 
 class Trainer:
@@ -43,7 +44,7 @@ class Trainer:
     def train(self, n_epochs):
         self.model.train()
         for epoch in range(n_epochs):
-            step_log = self.train_epoch(epoch)
+            epoch_info = self.train_epoch(epoch)
             # self.model.post_epoch_step()
             
             # if self.train_config.val_epoch_interval > 0 and epoch > 0 and epoch % self.train_config.val_epoch_interval == 0:
@@ -51,14 +52,16 @@ class Trainer:
             # if self.train_config.eval_epoch_interval > 0 and epoch > 0 and epoch % self.train_config.eval_epoch_interval == 0:
             #     self.evaluate()
 
-            # if self.train_config.ckpt_save_epoch_interval > 0 and epoch > 0 and epoch % self.train_config.ckpt_save_epoch_interval == 0:
-            #     self.save_checkpoint(epoch)
+            if self.train_config.save_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.save_every_n_epochs == 0:
+                print(f"==> Saving checkpoint at epoch {epoch}")
+                self.save_checkpoint(epoch)
             
             if epoch % self.train_config.log_every_n_epochs == 0 :
-                losses = step_log.losses
+                losses = epoch_info.losses
                 if self.logger is not None:
-                    self.logger.log_scalar_dict(losses, step=self.global_step, phase=f'{self.log_prefix}/train')
-                    # self.model.log_outputs(outputs, batch, losses, self.global_step, phase=f'{self.log_prefix}/train')
+                    self.logger.log_scalar_dict(losses, step=epoch, phase='train/losses')
+                    self.logger.log_scalar(epoch_info.gradient_norm, 'gradients/mean_norm', epoch, 'train')
+                    self.logger.log_scalar(epoch_info.weight_norm, 'weights/mean_norm', epoch, 'train')
 
                 print(f'\nepoch {epoch}')
                 print('Losses')
@@ -68,7 +71,11 @@ class Trainer:
     def train_epoch(self, epoch):
         
         data_loader_iter = iter(self.train_loader)
-        aggregate_loss = AttrDict()
+        epoch_info = AttrDict(
+            losses=AttrDict(),
+            gradient_norm=0,
+            weight_norm=0
+        )
         for batch_idx in tqdm(range(self.train_config.epoch_every_n_steps)):
 
             try:
@@ -77,14 +84,15 @@ class Trainer:
                 data_loader_iter = iter(self.train_loader)
                 batch = next(data_loader_iter)
 
+            batch['obs'] = process_obs_dict(batch['obs'], self.obs_key_to_modality)
             batch = recursive_dict_list_tuple_apply(batch, {torch.Tensor: lambda x: x.to(DEVICE).float()})
             
             # batchnorm doesn't work with batch size 1 
             if batch['actions'].shape[0] == 1:
                 continue
             
-            for i in range(len(self.optimezers)):
-                self.optimezers[i].zero_grad()
+            for i in range(len(self.optimizers)):
+                self.optimizers[i].zero_grad()
 
             outputs = self.model(batch)
             losses = self.model.compute_loss(batch, outputs)
@@ -94,18 +102,24 @@ class Trainer:
             else:
                 losses.total.backward()
 
-            for i in range(len(self.optimezers)):
-                self.optimezers[i].step()
+            torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+
+            for i in range(len(self.optimizers)):
+                self.optimizers[i].step()
                 
                 if self.lr_schedulers[i] is not None:
                     self.lr_schedulers[i].step()
 
             for k in losses:
-                if k not in aggregate_loss:
-                    aggregate_loss[k] = 0
-                aggregate_loss[k] += float(losses[k].item())/self.train_config.epoch_every_n_steps
+                if k not in epoch_info.losses:
+                    epoch_info.losses[k] = 0
+                epoch_info.losses[k] += float(losses[k].item())/self.train_config.epoch_every_n_steps
 
-        return AttrDict(losses=aggregate_loss)
+            epoch_info.gradient_norm += torch.mean(torch.stack([torch.norm(p.grad.data) for p in self.model.parameters() if p.grad is not None]))/self.train_config.epoch_every_n_steps
+            epoch_info.weight_norm += torch.mean(torch.stack([torch.norm(p.data) for p in self.model.parameters() if p.grad is not None]))/self.train_config.epoch_every_n_steps
+            # self.model.log_outputs(self.logger, self.global_step, phase=f'{self.log_prefix}/train')
+
+        return epoch_info
 
     def validate(self):
         self.model.eval()
@@ -155,8 +169,8 @@ class Trainer:
 
         self.obs_keys = get_all_obs_keys_from_config(self.observation_config)
         self.obs_key_to_modality = get_obs_key_to_modality_from_config(self.observation_config)
-        self.shape_meta = get_shape_metadata_from_dataset(self.data_config.data[0], all_obs_keys=self.obs_keys)
-
+        self.shape_meta = get_shape_metadata_from_dataset(self.data_config.data[0], all_obs_keys=self.obs_keys, obs_key_to_modality=self.obs_key_to_modality)
+        
         self.evaluator_config = self.conf.evaluator_config if 'evaluator_config' in self.conf else None
 
     def setup_data(self):
@@ -179,18 +193,23 @@ class Trainer:
         #     self.val_loader = DataLoader(self.val_dataset, batch_size=self.train_config.batch_size, shuffle=True)
 
     def setup_model(self):
-        self.model = self.policy_config.policy_class(self.policy_config, self.observation_config, self.shape_meta)#, logger=self.logger)
+        model_config = AttrDict(
+            policy_config=self.policy_config,
+            observation_config=self.observation_config,
+            keys_to_shapes=self.shape_meta
+        )
+        self.model = self.policy_config.policy_class(model_config)
         self.model.to(DEVICE)
         self.model.train()
 
-        self.optimezers, self.lr_schedulers = self.model.get_optimizers_and_schedulers()
-        assert len(self.optimezers) == len(self.lr_schedulers), 'Number of optimizers and learning rate schedulers should be same'
+        self.optimizers, self.lr_schedulers = self.model.get_optimizers_and_schedulers()
+        assert len(self.optimizers) == len(self.lr_schedulers), 'Number of optimizers and learning rate schedulers should be same'
     
     def use_accelerator(self):
         self.model, self.train_loader = accelerator.prepare(self.model, self.train_loader)
 
-        for i in range(len(self.optimezers)):
-            self.optimezers[i] = accelerator.prepare(self.optimezers[i])
+        for i in range(len(self.optimizers)):
+            self.optimizers[i] = accelerator.prepare(self.optimizers[i])
             if self.lr_schedulers[i] is not None:
                 self.lr_schedulers[i] = accelerator.prepare(self.lr_schedulers[i])
 

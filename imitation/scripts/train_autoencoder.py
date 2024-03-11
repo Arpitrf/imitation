@@ -7,9 +7,10 @@ from imitation.utils.lr_scheduler import get_scheduler
 from imitation.models.image_nets import AutoEncoders, VisionTransformer, ResNet18, EfficientNet
 from accelerate import Accelerator
 from imitation.utils.torch_utils import replace_submodules
+from tqdm import tqdm
 
-accelerator = Accelerator()
-device = accelerator.device
+# accelerator = Accelerator()
+# device = accelerator.device
 
 if __name__ == '__main__':
     
@@ -29,7 +30,7 @@ if __name__ == '__main__':
     img_shape = train.shape[1:]
 
     autoencoder = AutoEncoders(img_shape,
-                               encoder=ResNet18(),)
+                               encoder=ResNet18(),).to('cuda')
                             #    encoder=EfficientNet())
                             #    encoder=VisionTransformer('vit_base_patch16_clip_224.openai', pretrained=False, frozen=False))
     # autoencoder = replace_submodules(
@@ -40,7 +41,7 @@ if __name__ == '__main__':
     #                 num_channels=x.num_features)
     #         )
 
-    dataloader = torch.utils.data.DataLoader(torch.utils.data.TensorDataset(train), batch_size=32, shuffle=True)
+    dataloader = torch.utils.data.DataLoader(torch.utils.data.TensorDataset(train.to('cuda')), batch_size=32, shuffle=True)
     val_dataloader = torch.utils.data.DataLoader(torch.utils.data.TensorDataset(val), batch_size=len(val), shuffle=False)
     
     if isinstance(autoencoder.encoder, VisionTransformer):
@@ -53,31 +54,31 @@ if __name__ == '__main__':
     optim_decoder = torch.optim.Adam(autoencoder.decoder.parameters(), lr=1e-3)
     decoder_lr_schedular = torch.optim.lr_scheduler.MultiStepLR(optim_decoder, milestones=[10000], gamma=0.1)
     
-    autoencoder, optim_encoder, optim_decoder, encoder_lr_schedular, decoder_lr_schedular, dataloader, val_dataloader = accelerator.prepare(autoencoder, 
-                                                                                                                            optim_encoder, 
-                                                                                                                            optim_decoder, 
-                                                                                                                            encoder_lr_schedular,
-                                                                                                                            decoder_lr_schedular,
-                                                                                                                            dataloader,
-                                                                                                                            val_dataloader)
+    # autoencoder, optim_encoder, optim_decoder, encoder_lr_schedular, decoder_lr_schedular, dataloader, val_dataloader = accelerator.prepare(autoencoder, 
+    #                                                                                                                         optim_encoder, 
+    #                                                                                                                         optim_decoder, 
+    #                                                                                                                         encoder_lr_schedular,
+    #                                                                                                                         decoder_lr_schedular,
+    #                                                                                                                         dataloader,
+    #                                                                                                                         val_dataloader)
     loss_fn = nn.MSELoss()
     steps = 0
     for i in range(1000):
-        for batch in dataloader:
+        for batch in tqdm(dataloader):
             steps += 1
             optim_encoder.zero_grad()
             optim_decoder.zero_grad()
 
             out = autoencoder(batch[0])
             loss = loss_fn(out, batch[0])
-            # loss.backward()
-            accelerator.backward(loss)
+            loss.backward()
+            # accelerator.backward(loss)
             optim_encoder.step()
             optim_decoder.step()
             encoder_lr_schedular.step()
             decoder_lr_schedular.step()
             
-            print('steps:', steps, 'train loss:', loss.item())
+            # print('steps:', steps, 'train loss:', loss.item())
             if steps % 2000 == 0:
                 
                 with torch.no_grad():

@@ -1,6 +1,7 @@
 import h5py
 import os
 from collections import OrderedDict
+from imitation.utils.obs_utils import get_processed_shape
 
 def get_all_obs_keys_from_config(config):
     all_obs_keys = []
@@ -15,26 +16,7 @@ def get_obs_key_to_modality_from_config(config):
             obs_key_to_modality[obs_key] = modality
     return obs_key_to_modality
 
-def get_shape_metadata_from_dataset(dataset_path, all_obs_keys=None):
-    """
-    Retrieves shape metadata from dataset.
-
-    Args:
-        dataset_path (str): path to dataset
-        all_obs_keys (list): list of all modalities used by the model. If not provided, all modalities
-            present in the file are used.
-        verbose (bool): if True, include print statements
-
-    Returns:
-        shape_meta (dict): shape metadata. Contains the following keys:
-
-            :`'ac_dim'`: action space dimension
-            :`'all_shapes'`: dictionary that maps observation key string to shape
-            :`'all_obs_keys'`: list of all observation modalities used
-            :`'use_images'`: bool, whether or not image modalities are present
-            :`'use_depths'`: bool, whether or not depth modalities are present
-    """
-
+def get_shape_metadata_from_dataset(dataset_path, all_obs_keys, obs_key_to_modality):
     shape_meta = {}
 
     # read demo file for some metadata
@@ -48,7 +30,8 @@ def get_shape_metadata_from_dataset(dataset_path, all_obs_keys=None):
 
     obs_shape_meta = {}
     for k in sorted(all_obs_keys):
-        obs_shape_meta[k] = demo["obs/{}".format(k)].shape[1:]
+        obs = demo["obs/{}".format(k)]
+        obs_shape_meta[k] = get_processed_shape(obs_key_to_modality[k], obs.shape[1:])
 
     shape_meta['obs_shape'] = obs_shape_meta
     f.close()

@@ -1,7 +1,6 @@
 import numpy as np
 import torch
 import torch.nn as nn
-from imitation.utils.torch_utils import IdentityObsEncoder
 from imitation.models.base_nets import MLP
 
 class ObservationEncoder(nn.Module):
@@ -16,9 +15,12 @@ class ObservationEncoder(nn.Module):
         self.return_dict = return_dict
         self.keys_to_shapes = keys_to_shapes
 
+        self.obs_to_modality = {}
         self.obs_to_nets = nn.ModuleDict()
         for modality, obs_keys in config.obs.items():
             for obs_key in obs_keys:
+                self.obs_to_modality[obs_key] = modality
+
                 if modality == 'low_dim':
                     if config.encoder[modality].core_class is None:
                         self.obs_to_nets[obs_key] = IdentityObsEncoder(input_shape=self.keys_to_shapes[obs_key])
@@ -56,7 +58,6 @@ class ObservationEncoder(nn.Module):
         else:
             return torch.cat([v(obs_dict[k]) for k, v in self.obs_to_nets.items()], dim=-1)
 
-
 class VisionCore(nn.Module):
     def __init__(self,
                  input_shape,
@@ -64,13 +65,11 @@ class VisionCore(nn.Module):
                  pool_class,
                  backbone_kwargs=None,
                  pool_kwargs=None,
-                 flatten=True,
                  feature_dim=64):
 
         super(VisionCore, self).__init__()
 
         self.input_shape = input_shape
-        self.flatten = flatten
         self.feature_dim = feature_dim
 
         if backbone_kwargs is None:
@@ -82,8 +81,12 @@ class VisionCore(nn.Module):
         feat_shape = backbone.output_shape(self.input_shape)
         
         # pooling skipped for now
+        if pool_class is not None:
+            pool_kwargs['input_shape'] = feat_shape
+            net_list.append(pool_class(**pool_kwargs))
+            feat_shape = net_list[-1].output_shape(feat_shape)
 
-        net_list.append(nn.Flatten(start_dim=-3, end_dim=-1))
+        net_list.append(nn.Flatten(start_dim=1, end_dim=-1))
         net_list.append(nn.Linear(np.prod(feat_shape), self.feature_dim))
 
         self.nets = nn.Sequential(*net_list)
@@ -92,7 +95,26 @@ class VisionCore(nn.Module):
         return [self.feature_dim]
 
     def forward(self, inputs):
-        return self.nets(inputs)
+        inp_shape = inputs.shape
+        extra_dims = inp_shape[:len(inp_shape) - len(self.input_shape)]
+        
+        inputs = inputs.view(-1, *self.input_shape)
+        
+        out = self.nets(inputs).view(*extra_dims, *self.output_shape())
+        return out
+    
+class IdentityObsEncoder(nn.Module):
+    
+    def __init__(self, input_shape):
+        super(IdentityObsEncoder, self).__init__()
+        self.input_shape = input_shape
+
+    def output_shape(self):
+        return self.input_shape
+        
+    def forward(self, obs_dict):
+        return obs_dict
+    
 
 class LowDimCore(MLP):
 

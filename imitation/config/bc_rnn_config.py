@@ -1,16 +1,17 @@
 from imitation.utils.general_utils import AttrDict
 from imitation.algo.bc_rnn import BC_RNN_GMM
-from imitation.models.image_nets import ResNet18
+from imitation.models.image_nets import ResNet18, SpatialSoftmax
 from imitation.models.obs_nets import VisionCore, LowDimCore
 from imitation.utils.dataset import SequenceDatasetMultiFile
 import torch.nn as nn
 
 train_config = AttrDict(
-    output_dir="",
+    output_dir="/home/shivin/Desktop/imitation/experiments/",
     batch_size=16,
-    num_epochs=100,
+    num_epochs=500,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
+    save_every_n_epochs=50,
     seed=1
 )
 
@@ -34,6 +35,7 @@ policy_config = AttrDict(
     horizon=10,
     hidden_dim=1000,
     num_layers=2,
+    num_gaussians=5
 )
 
 observation_config = AttrDict(
@@ -64,10 +66,14 @@ observation_config = AttrDict(
             core_kwargs=dict(
                 backbone_class=ResNet18,
                 backbone_kwargs=None,
-                pool_class=None,
-                pool_kwargs=None,
-                flatten=True,
-                feature_dim=256
+                feature_dim=64,
+                pool_class=SpatialSoftmax,
+                pool_kwargs=dict(
+                    num_kp=32,
+                    learnable_temperature=False,
+                    temperature=1.0,
+                    noise_std=0.0,
+                ),
             ),
         ),
         depth = AttrDict(

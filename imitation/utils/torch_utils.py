@@ -2,7 +2,6 @@ import torch
 import torch.nn as nn
 from typing import Dict, Callable
 
-
 class Interpolate(nn.Module):
     def __init__(self, size=None, scale_factor=None, mode='nearest-exact'):
         super(Interpolate, self).__init__()
@@ -14,19 +13,7 @@ class Interpolate(nn.Module):
     def forward(self, x):
         x = self.interp(x, size=self.size, scale_factor=self.scale_factor, mode=self.mode, align_corners=None)
         return x
-    
-class IdentityObsEncoder(nn.Module):
-    
-    def __init__(self, input_shape):
-        super(IdentityObsEncoder, self).__init__()
-        self.input_shape = input_shape
 
-    def output_shape(self):
-        return self.input_shape
-        
-    def forward(self, obs_dict):
-        return obs_dict
-    
 def replace_submodules(
         root_module: nn.Module, 
         predicate: Callable[[nn.Module], bool], 

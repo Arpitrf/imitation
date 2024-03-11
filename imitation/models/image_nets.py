@@ -31,14 +31,7 @@ class ResNet18(nn.Module):
         return [512, out_h, out_w]
 
     def forward(self, inputs):
-        img_shape = inputs.shape[1:]
-        if len(img_shape) == 4: # sequence of images
-            inputs = inputs.view(-1, *img_shape[1:])
-
         out = self.nets(inputs)
-
-        if len(img_shape) == 4: # sequence of images
-            out = out.view(-1, img_shape[0], *self.output_shape(img_shape[1:]))
         return out
 
 # Resnet
@@ -64,14 +57,7 @@ class ResNet34(nn.Module):
         return [512, out_h, out_w]
 
     def forward(self, inputs):
-        img_shape = inputs.shape[1:]
-        if len(img_shape) == 4: # sequence of images
-            inputs = inputs.view(-1, *img_shape[1:])
-
         out = self.nets(inputs)
-
-        if len(img_shape) == 4: # sequence of images
-            out = out.view(-1, img_shape[0], *self.output_shape(img_shape[1:]))
         return out
 
 # Resnet
@@ -97,14 +83,7 @@ class EfficientNet(nn.Module):
         return [1280, out_h, out_w]
 
     def forward(self, inputs):
-        img_shape = inputs.shape[1:]
-        if len(img_shape) == 4: # sequence of images
-            inputs = inputs.view(-1, *img_shape[1:])
-
         out = self.nets(inputs)
-
-        if len(img_shape) == 4: # sequence of images
-            out = out.view(-1, img_shape[0], *self.output_shape(img_shape[1:]))
         return out
 
 
@@ -143,14 +122,7 @@ class VisionTransformer(nn.Module):
         return [768]
 
     def forward(self, inputs):
-        img_shape = inputs.shape[1:]
-        if len(img_shape) == 4: # sequence of images
-            inputs = inputs.view(-1, *img_shape[1:])
-
         out = self.nets(inputs)[:, 0, :] # only use th CLS token
-
-        if len(img_shape) == 4: # sequence of images
-            out = out.view(-1, img_shape[0], *self.output_shape(img_shape[1:]))
         return out
 
 class SpatialSoftmax(nn.Module):
@@ -332,8 +304,6 @@ class AutoEncoders(nn.Module):
 
         self.encoder = encoder
         encoder_shape = self.encoder.output_shape(img_shape)
-        # self.pool = SpatialSoftmax(encoder_shape, num_kp=32)
-        # pool_shape = self.pool.output_shape(encoder_shape)
 
         self.decoder = ImageDecoder(np.prod(encoder_shape), img_shape)
 
