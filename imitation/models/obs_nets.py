@@ -98,7 +98,7 @@ class VisionCore(nn.Module):
         inp_shape = inputs.shape
         extra_dims = inp_shape[:len(inp_shape) - len(self.input_shape)]
         
-        inputs = inputs.view(-1, *self.input_shape)
+        inputs = inputs.reshape(-1, *self.input_shape)
         
         out = self.nets(inputs).view(*extra_dims, *self.output_shape())
         return out

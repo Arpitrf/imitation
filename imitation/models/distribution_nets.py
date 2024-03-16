@@ -24,10 +24,10 @@ class MDN(nn.Module):
         means = means.view(*means.shape[:-1], self.num_gaussians, self.output_size)
         log_sigma = log_sigma.view(*log_sigma.shape[:-1], self.num_gaussians, self.output_size)
 
-        means = torch.tanh(means)
+        means = 2*torch.tanh(means) # multiply by 2 so that it covers sufficient standard normal range
 
-        if False: # self.low_noise:
-            sigma = torch.ones_like(log_sigma) * 1e-4
+        if not self.training:
+            sigma = torch.ones_like(log_sigma) * 1e-6
         else:
             sigma = F.softplus(log_sigma) + 0.0001
         

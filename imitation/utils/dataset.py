@@ -12,6 +12,7 @@ from contextlib import contextmanager
 import torch.utils.data
 
 from imitation.utils.tensor_utils import pad_sequence
+from imitation.utils.obs_utils import process_obs_dict
 
 class LoadAllDataset(torch.utils.data.Dataset):
 
@@ -56,8 +57,8 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         goal_mode=None,
         hdf5_cache_mode=None,
         hdf5_use_swmr=True,
-        hdf5_normalize_obs=False,
         filter_by_attribute=None,
+        obs_keys_to_normalize=[],
         load_next_obs=False,
     ):
         """
@@ -98,10 +99,6 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
             hdf5_use_swmr (bool): whether to use swmr feature when opening the hdf5 file. This ensures
                 that multiple Dataset instances can all access the same hdf5 file without problems.
 
-            hdf5_normalize_obs (bool): if True, normalize observations by computing the mean observation
-                and std of each observation (in each dimension and modality), and normalizing to unit
-                mean and variance in each dimension.
-
             filter_by_attribute (str): if provided, use the provided filter key to look up a subset of
                 demonstrations to load
 
@@ -113,7 +110,6 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
         self.hdf5_paths = [os.path.expanduser(hdf5_pth) for hdf5_pth in data_paths]
         self.hdf5_use_swmr = hdf5_use_swmr
-        self.hdf5_normalize_obs = hdf5_normalize_obs
         self._hdf5_files = None
 
         assert hdf5_cache_mode in ["all", "low_dim", None]
@@ -124,6 +120,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
         # get all keys that needs to be fetched
         self.obs_keys = tuple(obs_keys_to_modality.keys())
+        self.obs_keys_to_modality = obs_keys_to_modality
         self.dataset_keys = tuple(dataset_keys)
 
         self.n_frame_stack = frame_stack
@@ -146,9 +143,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
         # maybe prepare for observation normalization
         self.obs_normalization_stats = None
-        if self.hdf5_normalize_obs:
-            raise NotImplementedError("normalization not implemented for multi-file datasets")
-            self.obs_normalization_stats = self.normalize_obs()
+        self.normalization_stats = self.normalize_obs_and_actions(obs_keys_to_normalize)
 
         # maybe store dataset in memory for fast access
         if self.hdf5_cache_mode in ["all", "low_dim"]:
@@ -347,7 +342,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         return all_data
 
     # TODO: Skipping for now
-    def normalize_obs(self):
+    def normalize_obs_and_actions(self, obs_keys_to_normalize):
         """
         Computes a dataset-wide mean and standard deviation for the observations 
         (per dimension and per obs key) and returns it.
@@ -382,25 +377,32 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
         # Run through all trajectories. For each one, compute minimal observation statistics, and then aggregate
         # with the previous statistics.
-        ep = self.demos[0]
-        obs_traj = {k: self.hdf5_file["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in self.obs_keys}
-        # obs_traj = ObsUtils.process_obs_dict(obs_traj)
-        merged_stats = _compute_traj_stats(obs_traj)
-        print("SequenceDataset: normalizing observations...")
-        for ep in tqdm(self.demos[1:]):
-            obs_traj = {k: self.hdf5_file["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in self.obs_keys}
-            # obs_traj = ObsUtils.process_obs_dict(obs_traj)
-            traj_stats = _compute_traj_stats(obs_traj)
-            merged_stats = _aggregate_traj_stats(merged_stats, traj_stats)
+        ep = self.demos[0][0]
+        obs_traj = {k: self.hdf5_files[0]["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in obs_keys_to_normalize}
+        obs_traj = process_obs_dict(obs_traj, self.obs_keys_to_modality)
+        obs_traj['actions'] = self.hdf5_files[0]["data/{}/actions".format(ep)][()].astype('float32')
 
-        obs_normalization_stats = { k : {} for k in merged_stats }
+        merged_stats = _compute_traj_stats(obs_traj)
+
+        for demo_idx, demo in enumerate(self.demos):
+            for ep_idx, ep in enumerate(demo):
+                if demo_idx == 0 and ep_idx == 0:
+                    continue
+                obs_traj = {k: self.hdf5_files[demo_idx]["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in obs_keys_to_normalize}
+                obs_traj = process_obs_dict(obs_traj, self.obs_keys_to_modality)
+                obs_traj['actions'] = self.hdf5_files[demo_idx]["data/{}/actions".format(ep)][()].astype('float32')
+
+                traj_stats = _compute_traj_stats(obs_traj)
+                merged_stats = _aggregate_traj_stats(merged_stats, traj_stats)
+
+        normalization_stats = { k : {} for k in merged_stats }
         for k in merged_stats:
             # note we add a small tolerance of 1e-3 for std
-            obs_normalization_stats[k]["mean"] = merged_stats[k]["mean"].astype(np.float32)
-            obs_normalization_stats[k]["std"] = (np.sqrt(merged_stats[k]["sqdiff"] / merged_stats[k]["n"]) + 1e-3).astype(np.float32)
-        return obs_normalization_stats
+            normalization_stats[k]["mean"] = merged_stats[k]["mean"].astype(np.float32)
+            normalization_stats[k]["std"] = (np.sqrt(merged_stats[k]["sqdiff"] / merged_stats[k]["n"]) + 1e-3).astype(np.float32)
+        return normalization_stats
 
-    def get_obs_normalization_stats(self):
+    def get_normalization_stats(self):
         """
         Returns dictionary of mean and std for each observation key if using
         observation normalization, otherwise None.
@@ -411,8 +413,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
                 with a "mean" and "std" of shape (1, ...) where ... is the default
                 shape for the observation.
         """
-        assert self.hdf5_normalize_obs, "not using observation normalization!"
-        return deepcopy(self.obs_normalization_stats)
+        return deepcopy(self.normalization_stats)
 
     def get_dataset_for_ep(self, file_id, ep, key):
         """

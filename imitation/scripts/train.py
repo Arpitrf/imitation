@@ -177,7 +177,9 @@ class Trainer:
         self.train_dataset = self.data_config.dataset_class(
                                 data_paths=self.data_config.data,
                                 obs_keys_to_modality=self.obs_key_to_modality,
+                                obs_keys_to_normalize=self.observation_config.obs_keys_to_normalize,
                                 **self.data_config.dataset_kwargs)
+        self.normalization_stats = self.train_dataset.get_normalization_stats()
         # if self.train_config.val_epoch_interval > 0:
         #     self.val_dataset = self.data_config.dataset_class(data_path=self.data_config.data_path, split='val')
 
@@ -196,13 +198,18 @@ class Trainer:
         model_config = AttrDict(
             policy_config=self.policy_config,
             observation_config=self.observation_config,
-            keys_to_shapes=self.shape_meta
+            keys_to_shapes=self.shape_meta,
+            keys_to_modality=self.obs_key_to_modality,
+            normalization_stats=self.normalization_stats
         )
         self.model = self.policy_config.policy_class(model_config)
         self.model.to(DEVICE)
         self.model.train()
 
-        self.optimizers, self.lr_schedulers = self.model.get_optimizers_and_schedulers()
+        self.optimizers, self.lr_schedulers = self.model.get_optimizers_and_schedulers(
+            num_epochs=self.train_config.num_epochs,
+            epoch_every_n_steps=self.train_config.epoch_every_n_steps
+        )
         assert len(self.optimizers) == len(self.lr_schedulers), 'Number of optimizers and learning rate schedulers should be same'
     
     def use_accelerator(self):

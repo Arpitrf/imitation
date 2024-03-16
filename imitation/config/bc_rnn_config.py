@@ -11,7 +11,7 @@ train_config = AttrDict(
     num_epochs=500,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
-    save_every_n_epochs=50,
+    save_every_n_epochs=25,
     seed=1
 )
 
@@ -51,6 +51,11 @@ observation_config = AttrDict(
         ],
         depth = [],
     ),
+    obs_keys_to_normalize = [
+        "robot0_eef_pos",
+        "robot0_eef_quat",
+        "robot0_gripper_qpos",
+    ],
     encoder = AttrDict(
         low_dim = AttrDict(
             core_class=None,#LowDimCore,

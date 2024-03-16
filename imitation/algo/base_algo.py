@@ -5,9 +5,17 @@ import os
 class BaseAlgo(nn.Module):
     def __init__(self):
         super().__init__()
-        self.config = None
-        self.device = None
     
+        self._dummy_variable = nn.Parameter(requires_grad=False)
+    
+    @property
+    def device(self):
+        return next(self.parameters()).device
+    
+    @property
+    def dtype(self):
+        return next(self.parameters()).dtype
+
     def build_network(self):
         raise NotImplementedError
     
@@ -19,6 +27,9 @@ class BaseAlgo(nn.Module):
     
     def post_epoch_step(self):
         pass
+
+    def get_optimizers_and_schedulers(self, **kwargs):
+        raise NotImplementedError
 
     # def log_outputs(self, logger, losses, step, phase):
     #     # self._log_losses(logger, losses, step, phase)
