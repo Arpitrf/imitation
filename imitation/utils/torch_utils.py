@@ -47,3 +47,17 @@ def replace_submodules(
         if predicate(m)]
     assert len(bn_list) == 0
     return root_module
+
+def replace_bn_with_gn(root_module: nn.Module, features_per_group: int=16) -> nn.Module:
+    '''
+    Replace all BatchNorm2d with GroupNorm.
+    '''
+    replace_submodules(
+            root_module=root_module,
+            predicate=lambda x: isinstance(x, nn.BatchNorm2d),
+            func=lambda x: nn.GroupNorm(
+                num_groups=x.num_features//features_per_group, 
+                num_channels=x.num_features)
+        )
+    
+    return root_module

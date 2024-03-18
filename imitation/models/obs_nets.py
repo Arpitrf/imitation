@@ -48,7 +48,7 @@ class ObservationEncoder(nn.Module):
         
         feture_dim = 0
         for k, v in output_shape_map.items():
-            feture_dim += np.prod(v)
+            feture_dim += np.prod(v).astype(int)
 
         return feture_dim
     
@@ -112,8 +112,9 @@ class IdentityObsEncoder(nn.Module):
     def output_shape(self):
         return self.input_shape
         
-    def forward(self, obs_dict):
-        return obs_dict
+    def forward(self, obs):
+        extra_dims = obs.shape[:len(obs.shape) - len(self.input_shape)]
+        return obs.view(*extra_dims, *self.input_shape)
     
 
 class LowDimCore(MLP):

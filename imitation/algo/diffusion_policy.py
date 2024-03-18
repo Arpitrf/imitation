@@ -7,11 +7,20 @@ from imitation.utils.general_utils import AttrDict
 from imitation.algo.base_algo import BaseAlgo
 from imitation.utils.lr_scheduler import get_scheduler
 from imitation.models.obs_nets import ObservationEncoder
-from imitation.models.base_nets import MLP
 from imitation.models.conditional_unet import ConditionalUnet1D
-from imitation.models.mask_generator import LowdimMaskGenerator
+from imitation.models.normalizers import DictNormalizer
 from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
 from einops import reduce
+
+from imitation.utils.obs_utils import process_obs_dict
+from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
+from imitation.utils.file_utils import get_obs_key_to_modality_from_config
+from imitation.utils.torch_utils import replace_bn_with_gn
+
+from diffusers.training_utils import EMAModel
+
+from collections import deque
+
 
 class DiffusionPolicy(BaseAlgo):
 
@@ -27,17 +36,18 @@ class DiffusionPolicy(BaseAlgo):
         action_dim = keys_to_shapes['ac_dim']
         
         self.nets = nn.ModuleDict()
+        normalizer = DictNormalizer(config.normalization_stats, type='gaussian')
+        self.nets["normalizer"] = normalizer
 
         obs_encoder = ObservationEncoder(observation_config, keys_to_shapes['obs_shape'], return_dict=False)
+        obs_encoder = replace_bn_with_gn(obs_encoder)
         self.nets["obs_encoder"] = obs_encoder
 
         obs_feature_dim = obs_encoder.output_shape()
 
         input_dim = action_dim + obs_feature_dim
-        global_cond_dim = None
-        if policy_config.obs_as_global_cond:
-            input_dim = action_dim
-            global_cond_dim = obs_feature_dim * policy_config.n_obs_steps
+        input_dim = action_dim
+        global_cond_dim = obs_feature_dim * policy_config.n_obs_steps
 
         model = ConditionalUnet1D(
             input_dim=input_dim,
@@ -55,25 +65,21 @@ class DiffusionPolicy(BaseAlgo):
             **policy_config.noise_schedular_kwargs
         )
 
-        self.mask_generator = LowdimMaskGenerator(
-            action_dim=action_dim,
-            obs_dim=0 if policy_config.obs_as_global_cond else obs_feature_dim,
-            max_n_obs_steps=policy_config.n_obs_steps,
-            fix_obs_steps=True,
-            action_visible=False
-        )
+        self.ema = None
+        if policy_config.use_ema:
+            self.ema = EMAModel(model=self.nets, power=policy_config.ema_power)
 
         self.horizon = policy_config.horizon
         self.obs_feature_dim = obs_feature_dim
         self.action_dim = action_dim
         self.n_action_steps = policy_config.n_action_steps
         self.n_obs_steps = policy_config.n_obs_steps
-        self.obs_as_global_cond = policy_config.obs_as_global_cond
         self.input_pertub = policy_config.input_pertub
+        self.use_ema = policy_config.use_ema
 
         # if num_inference_steps is None:
-        num_inference_steps = self.noise_scheduler.config.num_train_timesteps
-        self.num_inference_steps = num_inference_steps
+        self.num_inference_steps = self.noise_scheduler.config.num_train_timesteps
+        self.reset()
 
     def get_optimizers_and_schedulers(self, **kwargs):
         assert 'num_epochs' in kwargs, 'num_epochs is required for DiffusionPolicy optimizer initialization'
@@ -94,15 +100,15 @@ class DiffusionPolicy(BaseAlgo):
     
     def compute_loss(self, batch, forward_out):
         actions = batch['actions']
+        actions = self.nets["normalizer"].normalize_by_key(actions, 'actions')
         B, T = actions.shape[:2]
 
-        global_cond = None
-        if self.obs_as_global_cond:
-            required_obs = recursive_dict_list_tuple_apply(batch['obs'], {torch.Tensor: lambda x: x[:, :self.n_obs_steps, ...]})
-            obs_features = self.nets["obs_encoder"](required_obs)
-            global_cond = obs_features.reshape(B, -1)
+        # obs as global cond
+        required_obs = recursive_dict_list_tuple_apply(batch['obs'], {torch.Tensor: lambda x: x[:, :self.n_obs_steps, ...]})
+        normalized_obs = self.nets["normalizer"].normalize(required_obs)
 
-        # condition_mask = self.mask_generator(actions.shape)
+        obs_features = self.nets["obs_encoder"](normalized_obs)
+        global_cond = obs_features.reshape(B, -1)
 
         noise = torch.randn(actions.shape, device=actions.device)
         noise_new = noise + self.input_pertub * torch.randn(actions.shape, device=actions.device)
@@ -115,9 +121,6 @@ class DiffusionPolicy(BaseAlgo):
         noisy_actions = self.noise_scheduler.add_noise(
             actions, noise_new, timesteps
         )
-
-        # loss_mask = ~condition_mask
-        # noisy_actions[condition_mask] = cond_data[condition_mask]
 
         pred = self.nets["model"](
             noisy_actions, timesteps, global_cond=global_cond
@@ -138,7 +141,74 @@ class DiffusionPolicy(BaseAlgo):
         losses.mse = loss.mean()
         losses.total = losses.mse
         return losses
+    
+    def post_step_update(self):
+        if self.use_ema:
+            self.ema.step(self.nets["model"])
 
+    @torch.no_grad()
+    def get_action(self, obs):
+        self.eval()
+
+        model = self.nets
+        if self.use_ema:
+            model = self.ema.model
+
+        obs_keys_to_modality = get_obs_key_to_modality_from_config(self.config.observation_config) # self.config.keys_to_modality
+        obs = process_obs_dict(obs, obs_keys_to_modality) # divides by 255 and changes hwc->chw
+        obs = recursive_dict_list_tuple_apply(
+                obs,
+                {
+                    torch.Tensor: lambda x: x[None].float(),
+                    np.ndarray: lambda x: torch.from_numpy(x)[None].float(),
+                    type(None): lambda x: x,
+                }
+            )
+        
+        obs = self.nets["normalizer"].normalize(obs)
+        obs_features = model["obs_encoder"](obs)
+        
+        # make sure obs_queue is full
+        self.obs_queue.append(obs_features)
+        while len(self.obs_queue) < self.n_obs_steps:
+            self.obs_queue.append(obs_features.clone())
+        
+        if len(self.action_queue) > 0:
+            action = self.action_queue.popleft()
+            self.train()
+            return action
+        
+        global_cond = torch.cat(list(self.obs_queue), dim=1)
+
+        pred_action = torch.randn((1, self.n_action_steps, self.action_dim), device=obs_features.device)
+
+        self.noise_scheduler.set_timesteps(self.num_inference_steps)
+
+        for t in self.noise_scheduler.timesteps:
+
+            model_output = model["model"](
+                pred_action, t, global_cond=global_cond)
+
+            pred_action = self.noise_scheduler.step(
+                model_output=model_output, 
+                timestep=t,
+                sample=pred_action).prev_sample
+        
+        # unnormalize actions
+        pred_action = self.nets["normalizer"].denormalize_by_key(pred_action, 'actions')
+
+        start = self.n_obs_steps - 1
+        end = start + self.n_action_steps
+        self.action_queue.extend(pred_action[0, start:end].numpy())
+
+        self.train()
+        action = self.action_queue.popleft()
+        return action
+
+
+    def reset(self):
+        self.obs_queue = deque(maxlen=self.n_obs_steps)
+        self.action_queue = deque(maxlen=self.n_action_steps)
 
 if __name__=='__main__':
     from imitation.utils.general_utils import AttrDict

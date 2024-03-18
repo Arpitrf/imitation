@@ -2,7 +2,6 @@ import torch
 import torch.nn as nn
 import math
 import numpy as np
-import cv2
 import torch.nn.functional as F
 from torchvision import transforms
 from torchvision import models as vision_models

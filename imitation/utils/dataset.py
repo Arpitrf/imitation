@@ -560,6 +560,9 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
             data = self.get_dataset_for_ep(file_id, demo_id, k)
             seq[k] = data[seq_begin_index: seq_end_index]
 
+            if len(seq[k].shape) == 1: # if it's a 1D array, add a dimension
+                seq[k] = seq[k][:, None]
+
         seq = pad_sequence(seq, padding=(seq_begin_pad, seq_end_pad), pad_same=True)
         pad_mask = np.array([0] * seq_begin_pad + [1] * (seq_end_index - seq_begin_index) + [0] * seq_end_pad)
         pad_mask = pad_mask[:, None].astype(bool)

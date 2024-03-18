@@ -36,7 +36,6 @@ data_config = AttrDict(
 policy_config = AttrDict(
     policy_class=DiffusionPolicy,
     horizon=seq_length,
-    obs_as_global_cond=True,
     n_obs_steps=2,
     diffusion_step_embed_dim=128,
     down_dims=[256,512,1024],
@@ -45,6 +44,9 @@ policy_config = AttrDict(
     cond_predict_scale=True,
     n_action_steps=seq_length,
     input_pertub=0.1,
+
+    use_ema=True,
+    ema_power=0.75,
 
     noise_schedular_class=diffusers.DDIMScheduler,
     noise_schedular_kwargs=dict(

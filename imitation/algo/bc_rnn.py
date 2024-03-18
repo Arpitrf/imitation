@@ -6,6 +6,7 @@ from imitation.algo.base_algo import BaseAlgo
 from imitation.utils.general_utils import AttrDict
 from imitation.models.normalizers import DictNormalizer
 from imitation.models.obs_nets import ObservationEncoder
+from imitation.models.base_nets import MLP
 from imitation.models.distribution_nets import MDN
 import torch.distributions as D
 
@@ -31,7 +32,16 @@ class BC_RNN_GMM(BaseAlgo):
         self.nets["normalizer"] = normalizer
         
         obs_encoder = ObservationEncoder(observation_config, keys_to_shapes['obs_shape'], return_dict=False)
-        self.nets["obs_encoder"] = obs_encoder
+        self.nets["obs_encoder"] = nn.Sequential(
+                    obs_encoder,
+                    MLP(
+                        input_dim=obs_encoder.output_shape(),
+                        output_dim=obs_encoder.output_shape(),
+                        hidden_units=[obs_encoder.output_shape()],
+                        activation=nn.LeakyReLU(0.2),
+                        output_activation=nn.LeakyReLU(0.2)
+                    )
+                )
 
         self.nets["rnn"] = nn.LSTM(
                 input_size=obs_encoder.output_shape(),
@@ -78,8 +88,8 @@ class BC_RNN_GMM(BaseAlgo):
         return losses
     
     def get_rnn_init_state(self):
-        h_0 = torch.zeros(self.config.policy_config.num_layers, self.config.policy_config.hidden_dim)
-        c_0 = torch.zeros(self.config.policy_config.num_layers, self.config.policy_config.hidden_dim)
+        h_0 = torch.zeros(self.config.policy_config.num_layers, self.config.policy_config.hidden_dim, device=self.device)
+        c_0 = torch.zeros(self.config.policy_config.num_layers, self.config.policy_config.hidden_dim, device=self.device)
 
         return (h_0, c_0)
     
@@ -88,13 +98,14 @@ class BC_RNN_GMM(BaseAlgo):
         self.eval()
         
         # obs_keys_to_modality = get_obs_key_to_modality_from_config(self.config.observation_config) # 
-        obs_keys_to_modality = self.config.obs_keys_to_modality
+        obs_keys_to_modality = self.config.keys_to_modality
         obs = process_obs_dict(obs, obs_keys_to_modality) # divides by 255 and changes hwc->chw
+        
         obs = recursive_dict_list_tuple_apply(
                 obs,
                 {
-                    torch.Tensor: lambda x: x[None].float(),
-                    np.ndarray: lambda x: torch.from_numpy(x)[None].float(),
+                    torch.Tensor: lambda x: x[None].float().to(self.device),
+                    np.ndarray: lambda x: torch.from_numpy(x)[None].float().to(self.device),
                     type(None): lambda x: x,
                 }
             )
@@ -106,8 +117,10 @@ class BC_RNN_GMM(BaseAlgo):
         action_dist, self._rnn_hidden_state = self.forward({'obs': obs}, hidden_state=self._rnn_hidden_state, get_hidden_state=True)
         action = action_dist.sample()
 
-        action = self.nets["normalizer"].denormalize_by_key(action, 'actions')  
-        return action[0].numpy()
+        action = self.nets["normalizer"].denormalize_by_key(action, 'actions') 
+
+        self.train() 
+        return action[0].cpu().numpy()
         
     def reset(self):
         self._rnn_hidden_state = None

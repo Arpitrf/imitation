@@ -1,5 +1,4 @@
 import numpy as np
-from imitation.algo.bc_rnn import BC_RNN_GMM
 
 from robosuite.environments.manipulation.single_arm_env import SingleArmEnv
 from robosuite.models.arenas import MultiTableArena
@@ -316,8 +315,12 @@ class ColorLift(SingleArmEnv):
                     if "cubeA_pos" in obs_cache and "cubeB_pos" in obs_cache
                     else np.zeros(3)
                 )
+            
+            @sensor(modality=modality)
+            def reference_cube_id(obs_cache):
+                return np.array([int(self.pick_red_cube)])
 
-            sensors = [cubeA_pos, cubeA_quat, cubeB_pos, cubeB_quat, gripper_to_cubeA, gripper_to_cubeB, cubeA_to_cubeB]
+            sensors = [cubeA_pos, cubeA_quat, cubeB_pos, cubeB_quat, gripper_to_cubeA, gripper_to_cubeB, cubeA_to_cubeB, reference_cube_id]
             names = [s.__name__ for s in sensors]
 
             # Create observables
@@ -388,12 +391,16 @@ class ColorLift(SingleArmEnv):
             if 'image' in k:
                 obs[k] = np.flip(cv2.resize(cv2.cvtColor(obs[k], cv2.COLOR_RGB2BGR).astype(float), (84, 84)), 0)
                 # obs[k] = cv2.resize(obs[k], (84, 84))
+                # obs[k] = cv2.cvtColor(obs[k].astype(np.uint8), cv2.COLOR_BGR2RGB)
                 
         return obs, reward, self._check_success(), info
 
 if __name__ == "__main__":
+    from imitation.algo.bc_rnn import BC_RNN_GMM
+    from imitation.algo.diffusion_policy import DiffusionPolicy
+
     # Load the module
-    model = BC_RNN_GMM.load_weights("/home/shivin/Desktop/imitation/experiments/bc_rnn_gmm_n100/weights/weights_ep450.pth")
+    model = DiffusionPolicy.load_weights("/home/shivin/Desktop/imitation/experiments/bc_rnn_gmm_n300_normalized_task_id_eye_in_hand_no_noise/weights/weights_ep600.pth")
     
     import robosuite as suite
     from robosuite.controllers import load_controller_config
@@ -407,7 +414,7 @@ if __name__ == "__main__":
         ignore_done=True,
         use_camera_obs=True,
         control_freq=10,
-        camera_names=["agentview", "sideview"],
+        camera_names=["agentview", "sideview", "robot0_eye_in_hand"],
     )
     obs = env.reset()
 
@@ -417,6 +424,7 @@ if __name__ == "__main__":
     # do visualization
     steps = 0
     for i in range(10000):
+        obs['reference_cube_id'] = np.reshape(obs['reference_cube_id'], (1,))
         action = model.get_action(obs)#np.random.uniform(low, high)
         obs, reward, done, _ = env.step(action)
         
@@ -429,6 +437,7 @@ if __name__ == "__main__":
         cv2.waitKey(5)
         steps += 1
 
-        if done or steps%50==0:
-            env.reset()
+        if done or steps%100==0:
+            obs = env.reset()
             steps = 0
+            model.reset()

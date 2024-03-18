@@ -25,7 +25,10 @@ class BaseAlgo(nn.Module):
     def compute_loss(self, inputs, outputs):
         raise NotImplementedError
     
-    def post_epoch_step(self):
+    def post_epoch_update(self):
+        pass
+
+    def post_step_update(self):
         pass
 
     def get_optimizers_and_schedulers(self, **kwargs):

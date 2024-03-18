@@ -17,7 +17,7 @@ if use_accelerator:
 else:
     DEVICE = 'cuda'
 
-LOG = True
+LOG = False
 WANDB_PROJECT_NAME = 'imitation'
 WANDB_ENTITY_NAME = 'ut-robin'
 
@@ -39,18 +39,20 @@ class Trainer:
 
         self.evaluator = None
         if self.evaluator_config:
-            self.evaluator = self.evaluator_config.evaluator(self.evaluator_config, self.logger)
+            self.evaluator = self.evaluator_config.evaluator(self.evaluator_config)
 
     def train(self, n_epochs):
         self.model.train()
         for epoch in range(n_epochs):
             epoch_info = self.train_epoch(epoch)
-            # self.model.post_epoch_step()
+            self.model.post_epoch_update()
             
             # if self.train_config.val_epoch_interval > 0 and epoch > 0 and epoch % self.train_config.val_epoch_interval == 0:
             #     self.validate()
-            # if self.train_config.eval_epoch_interval > 0 and epoch > 0 and epoch % self.train_config.eval_epoch_interval == 0:
-            #     self.evaluate()
+            if self.train_config.eval_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.eval_every_n_epochs == 0:
+                eval_info = self.evaluate()
+                if self.logger is not None:
+                    self.logger.log_scalar_dict(eval_info, step=epoch, phase='eval')
 
             if self.train_config.save_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.save_every_n_epochs == 0:
                 print(f"==> Saving checkpoint at epoch {epoch}")
@@ -110,6 +112,9 @@ class Trainer:
                 if self.lr_schedulers[i] is not None:
                     self.lr_schedulers[i].step()
 
+            self.model.post_step_update()
+
+            # logging
             for k in losses:
                 if k not in epoch_info.losses:
                     epoch_info.losses[k] = 0
@@ -117,7 +122,7 @@ class Trainer:
 
             epoch_info.gradient_norm += torch.mean(torch.stack([torch.norm(p.grad.data) for p in self.model.parameters() if p.grad is not None]))/self.train_config.epoch_every_n_steps
             epoch_info.weight_norm += torch.mean(torch.stack([torch.norm(p.data) for p in self.model.parameters() if p.grad is not None]))/self.train_config.epoch_every_n_steps
-            # self.model.log_outputs(self.logger, self.global_step, phase=f'{self.log_prefix}/train')
+            
 
         return epoch_info
 
@@ -144,7 +149,7 @@ class Trainer:
             print('#'*20)
 
     def evaluate(self):
-        return self.evaluator.evaluate(self.model, self.global_step)
+        return self.evaluator.evaluate(self.model)
 
     def create_log(self):
         self.logger = None
@@ -205,6 +210,7 @@ class Trainer:
         self.model = self.policy_config.policy_class(model_config)
         self.model.to(DEVICE)
         self.model.train()
+        print(self.model)
 
         self.optimizers, self.lr_schedulers = self.model.get_optimizers_and_schedulers(
             num_epochs=self.train_config.num_epochs,
