@@ -96,8 +96,7 @@ class Trainer:
             for i in range(len(self.optimizers)):
                 self.optimizers[i].zero_grad()
 
-            outputs = self.model(batch)
-            losses = self.model.compute_loss(batch, outputs)
+            losses = self.model.compute_loss(batch)
 
             if use_accelerator:
                 accelerator.backward(losses.total)
@@ -153,6 +152,7 @@ class Trainer:
 
     def create_log(self):
         self.logger = None
+        self.log_path = None
 
         if LOG:
             self.log_path = os.path.join(self.train_config.output_dir, self.exp_name)
@@ -162,7 +162,8 @@ class Trainer:
             self.logger = WandBLogger(self.exp_name, WANDB_PROJECT_NAME, WANDB_ENTITY_NAME, self.log_path, self.conf)
 
     def save_checkpoint(self, epoch):
-        self.model.save_weights(epoch, self.log_path)
+        if self.log_path is not None:
+            self.model.save_weights(epoch, self.log_path)
 
     def load_config(self, config_path):
         self.conf = SourceFileLoader('conf', config_path).load_module().config

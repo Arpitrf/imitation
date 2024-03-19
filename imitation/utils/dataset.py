@@ -354,8 +354,13 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
             traj_stats = { k : {} for k in traj_obs_dict }
             for k in traj_obs_dict:
                 traj_stats[k]["n"] = traj_obs_dict[k].shape[0]
-                traj_stats[k]["mean"] = traj_obs_dict[k].mean(axis=0, keepdims=True) # [1, ...]
-                traj_stats[k]["sqdiff"] = ((traj_obs_dict[k] - traj_stats[k]["mean"]) ** 2).sum(axis=0, keepdims=True) # [1, ...]
+                if (k in self.obs_keys_to_modality) and (self.obs_keys_to_modality[k] == "rgb"):
+                    traj_stats[k]["mean"] = traj_obs_dict[k].mean(axis=(0, 2, 3), keepdims=True) # [1, ...]
+                    traj_stats[k]["sqdiff"] = ((traj_obs_dict[k] - traj_stats[k]["mean"]) ** 2).sum(axis=(0, 2, 3), keepdims=True) # [1, ...]
+                else:
+                    traj_stats[k]["mean"] = traj_obs_dict[k].mean(axis=0, keepdims=True) # [1, ...]
+                    traj_stats[k]["sqdiff"] = ((traj_obs_dict[k] - traj_stats[k]["mean"]) ** 2).sum(axis=0, keepdims=True) # [1, ...]
+
             return traj_stats
 
         def _aggregate_traj_stats(traj_stats_a, traj_stats_b):
@@ -394,6 +399,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
                 traj_stats = _compute_traj_stats(obs_traj)
                 merged_stats = _aggregate_traj_stats(merged_stats, traj_stats)
+            
 
         normalization_stats = { k : {} for k in merged_stats }
         for k in merged_stats:

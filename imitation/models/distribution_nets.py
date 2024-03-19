@@ -24,7 +24,7 @@ class MDN(nn.Module):
         means = means.view(*means.shape[:-1], self.num_gaussians, self.output_size)
         log_sigma = log_sigma.view(*log_sigma.shape[:-1], self.num_gaussians, self.output_size)
 
-        means = 3*torch.tanh(means) # multiply by 2 so that it covers sufficient standard normal range
+        # means = 3*torch.tanh(means) # multiply by 2 so that it covers sufficient standard normal range
 
         if not self.training:
             sigma = torch.ones_like(log_sigma) * 1e-6

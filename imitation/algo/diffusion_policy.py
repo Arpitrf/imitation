@@ -1,4 +1,5 @@
 import numpy as np
+import copy
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -6,9 +7,10 @@ import torch.nn.functional as F
 from imitation.utils.general_utils import AttrDict
 from imitation.algo.base_algo import BaseAlgo
 from imitation.utils.lr_scheduler import get_scheduler
+from imitation.models.normalizers import DictNormalizer
 from imitation.models.obs_nets import ObservationEncoder
 from imitation.models.conditional_unet import ConditionalUnet1D
-from imitation.models.normalizers import DictNormalizer
+from imitation.models.ema_model import EMAModel
 from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
 from einops import reduce
 
@@ -16,8 +18,6 @@ from imitation.utils.obs_utils import process_obs_dict
 from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
 from imitation.utils.file_utils import get_obs_key_to_modality_from_config
 from imitation.utils.torch_utils import replace_bn_with_gn
-
-from diffusers.training_utils import EMAModel
 
 from collections import deque
 
@@ -67,7 +67,7 @@ class DiffusionPolicy(BaseAlgo):
 
         self.ema = None
         if policy_config.use_ema:
-            self.ema = EMAModel(model=self.nets, power=policy_config.ema_power)
+            self.ema = EMAModel(model=copy.deepcopy(self.nets), power=policy_config.ema_power)
 
         self.horizon = policy_config.horizon
         self.obs_feature_dim = obs_feature_dim
@@ -98,7 +98,7 @@ class DiffusionPolicy(BaseAlgo):
     def forward(self, batch):
         return None
     
-    def compute_loss(self, batch, forward_out):
+    def compute_loss(self, batch):
         actions = batch['actions']
         actions = self.nets["normalizer"].normalize_by_key(actions, 'actions')
         B, T = actions.shape[:2]
@@ -144,7 +144,20 @@ class DiffusionPolicy(BaseAlgo):
     
     def post_step_update(self):
         if self.use_ema:
-            self.ema.step(self.nets["model"])
+            self.ema.step(self.nets)
+
+    def preprocess_obs(self, obs):
+        obs = process_obs_dict(obs, self.config.keys_to_modality) # divides by 255 and changes hwc->chw
+        obs = recursive_dict_list_tuple_apply(
+                obs,
+                {
+                    torch.Tensor: lambda x: x[None].float().to(self.device),
+                    np.ndarray: lambda x: torch.from_numpy(x)[None].float().to(self.device),
+                    type(None): lambda x: x,
+                }
+            )
+
+        return obs
 
     @torch.no_grad()
     def get_action(self, obs):
@@ -152,18 +165,9 @@ class DiffusionPolicy(BaseAlgo):
 
         model = self.nets
         if self.use_ema:
-            model = self.ema.model
+            model = self.ema.averaged_model
 
-        obs_keys_to_modality = get_obs_key_to_modality_from_config(self.config.observation_config) # self.config.keys_to_modality
-        obs = process_obs_dict(obs, obs_keys_to_modality) # divides by 255 and changes hwc->chw
-        obs = recursive_dict_list_tuple_apply(
-                obs,
-                {
-                    torch.Tensor: lambda x: x[None].float(),
-                    np.ndarray: lambda x: torch.from_numpy(x)[None].float(),
-                    type(None): lambda x: x,
-                }
-            )
+        obs = self.preprocess_obs(obs)
         
         obs = self.nets["normalizer"].normalize(obs)
         obs_features = model["obs_encoder"](obs)
@@ -199,12 +203,16 @@ class DiffusionPolicy(BaseAlgo):
 
         start = self.n_obs_steps - 1
         end = start + self.n_action_steps
-        self.action_queue.extend(pred_action[0, start:end].numpy())
+        self.action_queue.extend(pred_action[0, start:end].cpu().numpy())
 
         self.train()
         action = self.action_queue.popleft()
         return action
 
+    def to(self, device):
+        super().to(device)
+        if self.use_ema:
+            self.ema.to(device)
 
     def reset(self):
         self.obs_queue = deque(maxlen=self.n_obs_steps)

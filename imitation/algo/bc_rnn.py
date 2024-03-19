@@ -39,7 +39,7 @@ class BC_RNN_GMM(BaseAlgo):
                         output_dim=obs_encoder.output_shape(),
                         hidden_units=[obs_encoder.output_shape()],
                         activation=nn.LeakyReLU(0.2),
-                        output_activation=nn.LeakyReLU(0.2)
+                        output_activation=None
                     )
                 )
 
@@ -50,41 +50,86 @@ class BC_RNN_GMM(BaseAlgo):
                 batch_first=True
             )
         
-        self.nets["action_head"] = MDN(
-                input_size=policy_config.hidden_dim,
-                output_size=action_dim,
-                num_gaussians=policy_config.num_gaussians,
-                has_time_dimension=True
-            )
+        self.nets["action_head"] = nn.Sequential(
+                MLP(
+                    input_dim=policy_config.hidden_dim,
+                    output_dim=policy_config.hidden_dim,
+                    hidden_units=[policy_config.hidden_dim],
+                    activation=nn.LeakyReLU(0.2),
+                    output_activation=None
+                ),
+                MDN(
+                    input_size=policy_config.hidden_dim,
+                    output_size=action_dim,
+                    num_gaussians=policy_config.num_gaussians,
+                    has_time_dimension=True
+                )
+        )
+
+        # self.nets["obs_encoder"] = nn.parallel.DataParallel(self.nets["obs_encoder"])
 
         self._rnn_hidden_state = None
         self.horizon = policy_config.horizon
         self._rnn_counter = 0
 
+        self.classifier = None#MLP(
+        #     input_dim=policy_config.hidden_dim,#obs_encoder.output_shape(),
+        #     output_dim=1,
+        #     hidden_units=[policy_config.hidden_dim]*2,#[obs_encoder.output_shape()]*2,
+        #     activation=nn.LeakyReLU(0.2),
+        #     output_activation=nn.Sigmoid()
+        # )
+
     def get_optimizers_and_schedulers(self, **kwargs):
-        optimizer = torch.optim.Adam(self.parameters(), lr=1e-3)
+        optimizer = torch.optim.Adam(self.nets.parameters(), lr=1e-3)
         lr_scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=[100000], gamma=0.1)
 
+        # classifier optim
+        if self.classifier is not None:
+            classifier_optimizer = torch.optim.Adam(self.classifier.parameters(), lr=3e-4)
+            return [optimizer, classifier_optimizer], [lr_scheduler, None]
+    
         return [optimizer], [lr_scheduler]
         
     def forward(self, batch, hidden_state=None, get_hidden_state=False):
         batch['obs'] = self.nets["normalizer"].normalize(batch['obs'])
 
-        out = self.nets["obs_encoder"](batch['obs'])
-        out, (h, c) = self.nets["rnn"](out, hidden_state)
-        out = self.nets["action_head"](out)
+        feat = self.nets["obs_encoder"](batch['obs'])
+        rnn_out, (h, c) = self.nets["rnn"](feat, hidden_state)
+        out = self.nets["action_head"](rnn_out)
+
+        output = {
+            "action_dist": out,
+            "rnn_out": rnn_out,
+            "obs_features": feat
+        }
 
         if get_hidden_state:
-            return out, (h, c)
-        return out
+            return output, (h, c)
+        return output
     
-    def compute_loss(self, batch, action_dist: D.MixtureSameFamily):
+    def compute_loss(self, batch):
+        output = self.forward(batch)
+        action_dist = output['action_dist']
+
         batch['actions'] = self.nets["normalizer"].normalize_by_key(batch['actions'], 'actions')
 
-        losses = AttrDict()
+        losses = AttrDict(total = 0)
         losses.nll = -action_dist.log_prob(batch['actions']).mean()
-                            
-        losses.total = losses.nll # move this step to super class
+        
+        losses.total += losses.nll
+        
+        ### classifier loss
+        if self.classifier is not None:
+            rnn_out = output['rnn_out']#.detach()
+            classifier_out = self.classifier(rnn_out)
+
+            target = batch['obs']['reference_cube_color'][..., 0].unsqueeze(-1)
+            losses.classifier = nn.BCELoss()(classifier_out, target)
+            
+            losses.total += losses.classifier
+        ###
+
         return losses
     
     def get_rnn_init_state(self):
@@ -93,13 +138,8 @@ class BC_RNN_GMM(BaseAlgo):
 
         return (h_0, c_0)
     
-    @torch.no_grad()
-    def get_action(self, obs):
-        self.eval()
-        
-        # obs_keys_to_modality = get_obs_key_to_modality_from_config(self.config.observation_config) # 
-        obs_keys_to_modality = self.config.keys_to_modality
-        obs = process_obs_dict(obs, obs_keys_to_modality) # divides by 255 and changes hwc->chw
+    def preprocess_obs(self, obs):
+        obs = process_obs_dict(obs, self.config.keys_to_modality) # divides by 255 and changes hwc->chw
         
         obs = recursive_dict_list_tuple_apply(
                 obs,
@@ -109,13 +149,20 @@ class BC_RNN_GMM(BaseAlgo):
                     type(None): lambda x: x,
                 }
             )
-        
+        return obs
+
+    @torch.no_grad()
+    def get_action(self, obs):
+        self.eval()
+
+        obs = self.preprocess_obs(obs)
+
         if self._rnn_counter % self.horizon == 0:
             self._rnn_hidden_state = self.get_rnn_init_state()
 
         self._rnn_counter += 1
-        action_dist, self._rnn_hidden_state = self.forward({'obs': obs}, hidden_state=self._rnn_hidden_state, get_hidden_state=True)
-        action = action_dist.sample()
+        output, self._rnn_hidden_state = self.forward({'obs': obs}, hidden_state=self._rnn_hidden_state, get_hidden_state=True)
+        action = output['action_dist'].sample()
 
         action = self.nets["normalizer"].denormalize_by_key(action, 'actions') 
 

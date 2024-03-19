@@ -4,6 +4,7 @@ from imitation.models.image_nets import ResNet18, ResNet34, SpatialSoftmax
 from imitation.models.obs_nets import VisionCore, LowDimCore
 from imitation.utils.dataset import SequenceDatasetMultiFile
 import torch.nn as nn
+from collections import OrderedDict
 
 train_config = AttrDict(
     output_dir="/home/shivin/Desktop/imitation/experiments/",
@@ -40,17 +41,17 @@ policy_config = AttrDict(
 )
 
 observation_config = AttrDict(
-    obs = AttrDict(
+    obs = OrderedDict(
         low_dim = [
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            "reference_cube_color"
+            "reference_cube_color",
         ],
         rgb = [
             "agentview_image",
-            # "sideview_image"
-            "robot0_eye_in_hand_image"
+            # "sideview_image,"
+            "robot0_eye_in_hand_image",
         ],
         depth = [],
     ),
@@ -58,6 +59,8 @@ observation_config = AttrDict(
         "robot0_eef_pos",
         "robot0_eef_quat",
         "robot0_gripper_qpos",
+        "agentview_image",
+        "robot0_eye_in_hand_image",
     ],
     encoder = AttrDict(
         low_dim = AttrDict(
@@ -72,7 +75,7 @@ observation_config = AttrDict(
         rgb = AttrDict(
             core_class=VisionCore,
             core_kwargs=dict(
-                backbone_class=ResNet34,
+                backbone_class=ResNet18,
                 backbone_kwargs=None,
                 feature_dim=64,
                 pool_class=SpatialSoftmax,
