@@ -1,6 +1,7 @@
 from imitation.utils.general_utils import AttrDict
-from imitation.algo.bc_rnn import BC_RNN_GMM
-from imitation.models.image_nets import ResNet18, ResNet34, SpatialSoftmax
+from imitation.algo.bc_rnn import BC_RNN
+from imitation.models.distribution_nets import MDN, Gaussian
+from imitation.models.image_nets import ResNet18, ResNet34, SpatialSoftmax, R3M, VisionTransformer
 from imitation.models.obs_nets import VisionCore, LowDimCore
 from imitation.utils.dataset import SequenceDatasetMultiFile
 import torch.nn as nn
@@ -18,7 +19,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n300.h5"],
+    data=["/home/shivin/Desktop/imitation/data/color_lift_n200_fixed_sides.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=10,
@@ -32,13 +33,27 @@ data_config = AttrDict(
     num_workers=2
 )
 
+# BC-RNN GMM
 policy_config = AttrDict(
-    policy_class=BC_RNN_GMM,
+    policy_class=BC_RNN,
     horizon=10,
     hidden_dim=1000,
     num_layers=2,
-    num_gaussians=5
+    action_head=MDN,
+    action_head_kwargs=dict(
+        num_gaussians=5
+    )
 )
+
+# BC-RNN Gaussian
+# policy_config = AttrDict(
+#     policy_class=BC_RNN,
+#     horizon=10,
+#     hidden_dim=1000,
+#     num_layers=2,
+#     action_head=Gaussian,
+#     action_head_kwargs=dict()
+# )
 
 observation_config = AttrDict(
     obs = OrderedDict(
@@ -47,6 +62,7 @@ observation_config = AttrDict(
             "robot0_eef_quat",
             "robot0_gripper_qpos",
             "reference_cube_color",
+            # "object-state"
         ],
         rgb = [
             "agentview_image",
@@ -59,8 +75,9 @@ observation_config = AttrDict(
         "robot0_eef_pos",
         "robot0_eef_quat",
         "robot0_gripper_qpos",
-        "agentview_image",
-        "robot0_eye_in_hand_image",
+        "object-state",
+        # "agentview_image",
+        # "robot0_eye_in_hand_image",
     ],
     encoder = AttrDict(
         low_dim = AttrDict(
@@ -72,7 +89,35 @@ observation_config = AttrDict(
                 output_activation=nn.LeakyReLU(0.2),
             ),
         ),
-        rgb = AttrDict(
+        rgb = 
+        # AttrDict(
+        #     core_class=VisionCore,
+        #     core_kwargs=dict(
+        #         backbone_class=VisionTransformer,
+        #         backbone_kwargs=dict(
+        #             model_name='vit_base_patch16_clip_224.openai',
+        #             pretrained=True,
+        #             frozen=False,
+        #         ),
+        #         feature_dim=256,
+        #         pool_class=None,
+        #         pool_kwargs=dict()
+        #     ),
+        # ), 
+        # AttrDict(
+        #     core_class=VisionCore,
+        #     core_kwargs=dict(
+        #         backbone_class=R3M,
+        #         backbone_kwargs=dict(
+        #             r3m_model_class='resnet50',
+        #             freeze=False,
+        #         ),
+        #         feature_dim=None,
+        #         pool_class=None,
+        #         pool_kwargs=dict()
+        #     ),
+        # ),
+        AttrDict(
             core_class=VisionCore,
             core_kwargs=dict(
                 backbone_class=ResNet18,

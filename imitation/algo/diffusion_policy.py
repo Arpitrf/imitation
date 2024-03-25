@@ -21,6 +21,8 @@ from imitation.utils.torch_utils import replace_bn_with_gn
 
 from collections import deque
 
+from diffusers.training_utils import EMAModel as dummyEMAModel
+
 
 class DiffusionPolicy(BaseAlgo):
 
@@ -100,11 +102,11 @@ class DiffusionPolicy(BaseAlgo):
     
     def compute_loss(self, batch):
         actions = batch['actions']
-        actions = self.nets["normalizer"].normalize_by_key(actions, 'actions')
+        # actions = self.nets["normalizer"].normalize_by_key(actions, 'actions')
         B, T = actions.shape[:2]
 
         # obs as global cond
-        required_obs = recursive_dict_list_tuple_apply(batch['obs'], {torch.Tensor: lambda x: x[:, :self.n_obs_steps, ...]})
+        required_obs = recursive_dict_list_tuple_apply(batch['obs'], {torch.Tensor: lambda x: x[:, :self.n_obs_steps, ...].clone()})
         normalized_obs = self.nets["normalizer"].normalize(required_obs)
 
         obs_features = self.nets["obs_encoder"](normalized_obs)
@@ -161,6 +163,10 @@ class DiffusionPolicy(BaseAlgo):
 
     @torch.no_grad()
     def get_action(self, obs):
+        '''
+            obs expected to have no time dimension
+        '''
+        
         self.eval()
 
         model = self.nets
@@ -199,7 +205,7 @@ class DiffusionPolicy(BaseAlgo):
                 sample=pred_action).prev_sample
         
         # unnormalize actions
-        pred_action = self.nets["normalizer"].denormalize_by_key(pred_action, 'actions')
+        # pred_action = self.nets["normalizer"].denormalize_by_key(pred_action, 'actions')
 
         start = self.n_obs_steps - 1
         end = start + self.n_action_steps

@@ -27,7 +27,7 @@ class RobosuiteEvaluator:
                     success[n] = 1
                     timsteps[n] = steps
                     break
-                # self.env.render()
+                self.env.render()
         
         eval_info = {
             'success_rate': np.mean(success),

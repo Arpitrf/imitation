@@ -58,6 +58,45 @@ class ResNet34(nn.Module):
     def forward(self, inputs):
         out = self.nets(inputs)
         return out
+    
+class R3M(nn.Module):
+
+    def __init__(self, input_channel=3, r3m_model_class='resnet18', freeze=True):
+        super(R3M, self).__init__()
+        
+        try:
+            from r3m import load_r3m
+        except ImportError:
+            raise ImportError('Please install r3m package')
+
+        assert input_channel == 3, 'r3m only supports 3 channel images'
+        assert r3m_model_class in ['resnet18', 'resnet34', 'resnet50'], 'r3m only supports resnet18 and resnet34'
+        self.r3m = load_r3m(r3m_model_class)
+
+        self.preprocess = nn.Sequential(
+            transforms.Resize((224, 224)),
+        )
+
+        self.freeze = freeze
+        self.r3m_model_class = r3m_model_class
+
+    def train(self, mode):
+        if self.freeze:
+            self.r3m.eval()
+        else:
+            self.r3m.train(mode)
+
+    def output_shape(self, input_shape):
+        if self.r3m_model_class == 'resnet50':
+            out_dim = 2048
+        else:
+            out_dim = 512
+
+        return [out_dim, 1, 1] 
+
+    def forward(self, inputs):
+        out = self.preprocess(inputs)*255
+        return self.r3m(out)
 
 # Resnet
 class EfficientNet(nn.Module):
@@ -91,14 +130,17 @@ class VisionTransformer(nn.Module):
 
     def __init__(
             self,
+            input_channel=3,
             model_name='vit_base_patch16_clip_224.openai',
             pretrained=False,
             frozen=False
         ):
         
         super(VisionTransformer, self).__init__()
+        
+        assert input_channel == 3, 'ViT only supports 3 channel images'
+        
         import timm
-
         model = timm.create_model(
                 model_name=model_name,
                 pretrained=pretrained,

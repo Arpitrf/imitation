@@ -14,10 +14,10 @@ from imitation.utils.obs_utils import process_obs_dict
 from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
 from imitation.utils.file_utils import get_obs_key_to_modality_from_config
 
-class BC_RNN_GMM(BaseAlgo):
+class BC_RNN(BaseAlgo):
 
     def __init__(self, config):
-        super(BC_RNN_GMM, self).__init__()
+        super(BC_RNN, self).__init__()
         
         self.config = config
 
@@ -50,23 +50,28 @@ class BC_RNN_GMM(BaseAlgo):
                 batch_first=True
             )
         
-        self.nets["action_head"] = nn.Sequential(
-                MLP(
-                    input_dim=policy_config.hidden_dim,
-                    output_dim=policy_config.hidden_dim,
-                    hidden_units=[policy_config.hidden_dim],
-                    activation=nn.LeakyReLU(0.2),
-                    output_activation=None
-                ),
-                MDN(
+        self.nets["action_head"] = policy_config.action_head(
                     input_size=policy_config.hidden_dim,
                     output_size=action_dim,
-                    num_gaussians=policy_config.num_gaussians,
-                    has_time_dimension=True
+                    has_time_dimension=True,
+                    **policy_config.action_head_kwargs
                 )
-        )
 
-        # self.nets["obs_encoder"] = nn.parallel.DataParallel(self.nets["obs_encoder"])
+        # self.nets["action_head"] = nn.Sequential(
+        #         MLP(
+        #             input_dim=policy_config.hidden_dim,
+        #             output_dim=policy_config.hidden_dim,
+        #             hidden_units=[policy_config.hidden_dim],
+        #             activation=nn.LeakyReLU(0.2),
+        #             output_activation=None
+        #         ),
+        #         MDN(
+        #             input_size=policy_config.hidden_dim,
+        #             output_size=action_dim,
+        #             num_gaussians=policy_config.num_gaussians,
+        #             has_time_dimension=True
+        #         )
+        # )
 
         self._rnn_hidden_state = None
         self.horizon = policy_config.horizon
@@ -81,13 +86,14 @@ class BC_RNN_GMM(BaseAlgo):
         # )
 
     def get_optimizers_and_schedulers(self, **kwargs):
-        optimizer = torch.optim.Adam(self.nets.parameters(), lr=1e-3)
+        optimizer = torch.optim.Adam(self.nets.parameters(), lr=3e-4)
         lr_scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=[100000], gamma=0.1)
 
         # classifier optim
         if self.classifier is not None:
             classifier_optimizer = torch.optim.Adam(self.classifier.parameters(), lr=3e-4)
-            return [optimizer, classifier_optimizer], [lr_scheduler, None]
+            classifier_lr_scheduler = torch.optim.lr_scheduler.MultiStepLR(classifier_optimizer, milestones=[25000], gamma=0.5)
+            return [optimizer, classifier_optimizer], [lr_scheduler, classifier_lr_scheduler]
     
         return [optimizer], [lr_scheduler]
         

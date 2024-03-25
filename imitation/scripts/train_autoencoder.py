@@ -4,7 +4,7 @@ import torch.nn as nn
 import cv2
 import numpy as np
 from imitation.utils.lr_scheduler import get_scheduler 
-from imitation.models.image_nets import AutoEncoders, VisionTransformer, ResNet18, EfficientNet
+from imitation.models.image_nets import AutoEncoders, VisionTransformer, ResNet18, EfficientNet, R3M
 from accelerate import Accelerator
 from imitation.utils.torch_utils import replace_submodules
 from tqdm import tqdm
@@ -15,7 +15,7 @@ from tqdm import tqdm
 if __name__ == '__main__':
     
     train, val = [], []
-    with h5py.File('../data/color_lift_n100.h5', 'r') as f:
+    with h5py.File('../data/color_lift_n200_224x224.h5', 'r') as f:
         for i in range(100):
             if i < 95:
                 train.append(f['data'][f'demo_{i}']['obs']['agentview_image'][:])
@@ -30,7 +30,8 @@ if __name__ == '__main__':
     img_shape = train.shape[1:]
 
     autoencoder = AutoEncoders(img_shape,
-                               encoder=ResNet18(),).to('cuda')
+                            #    encoder=ResNet18(),).to('cuda')
+                               encoder=R3M(input_channel=3, r3m_model_class='resnet18', freeze=False)).to('cuda')
                             #    encoder=EfficientNet())
                             #    encoder=VisionTransformer('vit_base_patch16_clip_224.openai', pretrained=False, frozen=False))
     # autoencoder = replace_submodules(
@@ -42,7 +43,7 @@ if __name__ == '__main__':
     #         )
 
     dataloader = torch.utils.data.DataLoader(torch.utils.data.TensorDataset(train.to('cuda')), batch_size=32, shuffle=True)
-    val_dataloader = torch.utils.data.DataLoader(torch.utils.data.TensorDataset(val), batch_size=len(val), shuffle=False)
+    val_dataloader = torch.utils.data.DataLoader(torch.utils.data.TensorDataset(val.to('cuda')), batch_size=len(val), shuffle=False)
     
     if isinstance(autoencoder.encoder, VisionTransformer):
         optim_encoder = torch.optim.AdamW(autoencoder.encoder.parameters(), lr=3e-4, weight_decay=1e-6)
@@ -79,7 +80,7 @@ if __name__ == '__main__':
             decoder_lr_schedular.step()
             
             # print('steps:', steps, 'train loss:', loss.item())
-            if steps % 2000 == 0:
+            if steps % 1000 == 0:
                 
                 with torch.no_grad():
                     val = next(iter(val_dataloader))[0]

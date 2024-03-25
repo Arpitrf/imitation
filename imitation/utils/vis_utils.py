@@ -13,16 +13,18 @@ def get_saliency_maps(model, obs):
     original_images = {k: obs[k] for k in image_keys}
 
     obs = model.preprocess_obs(obs)
+    for k in obs:
+        obs[k] = obs[k][:, None]
+
+    model.zero_grad()
+    model.eval()
 
     # generate saliency map
     for k in image_keys:
         obs[k] = obs[k].clone().detach().requires_grad_(True)
-
-    model.zero_grad()
-    model.eval()
+    
     # Forward pass
-    pred = model({'obs': obs})
-    loss = model.compute_loss({'actions': torch.tensor(action).unsqueeze(0)}, pred).total
+    loss = model.compute_loss({'obs': obs, 'actions': torch.tensor(action).view(1, 1, -1)}).total
 
     # Backward pass
     loss.backward()
@@ -30,16 +32,27 @@ def get_saliency_maps(model, obs):
     # Get saliency map
     saliency_dict = {}
     for k in image_keys:
-        saliency = torch.max(obs[k].grad.data.abs(), dim=1)[0].cpu().numpy()
-        saliency = obs[k].grad.data.abs()[0].cpu().numpy()
+        saliency = obs[k].grad.data.abs()[0, 0].cpu().numpy()
 
         # Normalize the saliency map for visualization
-        saliency = (saliency - np.min(saliency)) / (np.max(saliency) - np.min(saliency))
+        min_s = np.min(saliency) #np.min(saliency, axis=(1, 2)).reshape(3, 1, 1)
+        max_s = np.max(saliency) #np.max(saliency, axis=(1, 2)).reshape(3, 1, 1)
+        saliency = (saliency - min_s) / (max_s - min_s + 1e-12)
         saliency = np.uint8(255 * saliency).transpose(1, 2, 0)  # Scale up to 255
-        # saliency = cv2.applyColorMap(saliency, cv2.COLORMAP_DEEPGREEN)
 
         saliency = np.array(0.5 * saliency + 0.5 * original_images[k].astype(np.uint8)).astype(np.uint8)
 
         saliency_dict[k] = saliency
 
     return saliency_dict
+
+def write_video(video_frames, filename):
+    '''
+    video_frames: list of frames (T, C, H, W)
+    '''
+
+    import imageio
+    for i in range(len(video_frames)):
+        video_frames[i] = cv2.cvtColor(video_frames[i], cv2.COLOR_RGB2BGR)
+    imageio.mimwrite(filename, video_frames, fps=10)
+

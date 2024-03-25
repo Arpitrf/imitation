@@ -39,8 +39,8 @@ class GaussianNormalizer(nn.Module):
         super(GaussianNormalizer, self).__init__()
 
         self.key = key
-        self.mean = nn.Parameter(torch.from_numpy(normalization_stat['mean']), requires_grad=False)
-        self.std = nn.Parameter(torch.from_numpy(normalization_stat['std']), requires_grad=False)
+        self.register_buffer('mean', torch.from_numpy(normalization_stat['mean']))
+        self.register_buffer('std', torch.from_numpy(normalization_stat['std']))
 
     def normalize(self, x):
         return (x - self.mean) / self.std

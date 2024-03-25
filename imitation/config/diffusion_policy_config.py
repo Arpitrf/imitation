@@ -5,13 +5,14 @@ from imitation.models.obs_nets import VisionCore, LowDimCore
 from imitation.utils.dataset import SequenceDatasetMultiFile
 import torch.nn as nn
 import diffusers
+from collections import OrderedDict
 
 seq_length = 8
 
 train_config = AttrDict(
     output_dir="/home/shivin/Desktop/imitation/experiments/",
-    batch_size=16,
-    num_epochs=500,
+    batch_size=32,
+    num_epochs=1000,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
     save_every_n_epochs=25,
@@ -20,7 +21,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n300.h5"],
+    data=["/home/shivin/Desktop/imitation/data/color_lift_n200_fixed_sides.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=seq_length,
@@ -64,7 +65,7 @@ policy_config = AttrDict(
 )
 
 observation_config = AttrDict(
-    obs = AttrDict(
+    obs = OrderedDict(
         low_dim = [
             "robot0_eef_pos",
             "robot0_eef_quat",

@@ -55,7 +55,6 @@ class Trainer:
                     self.logger.log_scalar_dict(eval_info, step=epoch, phase='eval')
 
             if self.train_config.save_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.save_every_n_epochs == 0:
-                print(f"==> Saving checkpoint at epoch {epoch}")
                 self.save_checkpoint(epoch)
             
             if epoch % self.train_config.log_every_n_epochs == 0 :
@@ -163,6 +162,7 @@ class Trainer:
 
     def save_checkpoint(self, epoch):
         if self.log_path is not None:
+            print(f"==> Saving checkpoint at epoch {epoch}")
             self.model.save_weights(epoch, self.log_path)
 
     def load_config(self, config_path):

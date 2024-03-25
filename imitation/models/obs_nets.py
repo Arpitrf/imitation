@@ -87,18 +87,21 @@ class VisionCore(nn.Module):
             feat_shape = net_list[-1].output_shape(feat_shape)
 
         net_list.append(nn.Flatten(start_dim=1, end_dim=-1))
-        net_list.append(nn.Linear(np.prod(feat_shape), self.feature_dim))
+        if self.feature_dim is not None:
+            net_list.append(nn.Linear(np.prod(feat_shape), self.feature_dim))
 
         self.nets = nn.Sequential(*net_list)
     
     def output_shape(self):
+        if self.feature_dim is None:
+            return [np.prod(self.nets[-2].output_shape(self.input_shape))]
         return [self.feature_dim]
 
     def forward(self, inputs):
         inp_shape = inputs.shape
         extra_dims = inp_shape[:len(inp_shape) - len(self.input_shape)]
         
-        inputs = inputs.reshape(-1, *self.input_shape)
+        inputs = inputs.view(-1, *self.input_shape)
         
         out = self.nets(inputs).view(*extra_dims, *self.output_shape())
         return out
