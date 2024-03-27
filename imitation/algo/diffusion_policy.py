@@ -138,8 +138,18 @@ class DiffusionPolicy(BaseAlgo):
 
         losses = AttrDict()
         loss = F.mse_loss(pred, target, reduction='none')
+        
         # loss = loss * loss_mask.type(loss.dtype)
-        loss = reduce(loss, 'b ... -> b (...)', 'mean')
+        loss = reduce(loss, 'b t a -> b', 'mean')
+        
+        if 'idx' in batch:
+            lt_5t_mask = batch['idx']<=5
+            gt_5t_mask = batch['idx']>5
+            if lt_5t_mask.sum() > 0:
+                losses.first_5_timesteps = torch.sum(lt_5t_mask*loss)/lt_5t_mask.sum()
+            if gt_5t_mask.sum() > 0:
+                losses.after_5_timesteps = torch.sum(gt_5t_mask*loss)/gt_5t_mask.sum()
+        
         losses.mse = loss.mean()
         losses.total = losses.mse
         return losses

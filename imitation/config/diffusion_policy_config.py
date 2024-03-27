@@ -15,13 +15,14 @@ train_config = AttrDict(
     num_epochs=1000,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
+    val_every_n_epochs=5,
     save_every_n_epochs=25,
     eval_every_n_epochs=25,
     seed=1
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n200_fixed_sides.h5"],
+    data=["/home/shivin/Desktop/imitation/data/color_lift_n300_fixed_sides_random_init.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=seq_length,
@@ -47,7 +48,7 @@ policy_config = AttrDict(
     n_action_steps=seq_length,
     input_pertub=0.1,
 
-    use_ema=True,
+    use_ema=False,
     ema_power=0.75,
 
     noise_schedular_class=diffusers.DDIMScheduler,
@@ -70,11 +71,11 @@ observation_config = AttrDict(
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            "reference_cube_color",
+            # "reference_cube_color",
         ],
         rgb = [
             "agentview_image",
-            # "sideview_image",
+            "sideview_image",
             "robot0_eye_in_hand_image",
         ],
         depth = [],

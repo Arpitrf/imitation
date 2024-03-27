@@ -121,8 +121,17 @@ class BC_RNN(BaseAlgo):
         batch['actions'] = self.nets["normalizer"].normalize_by_key(batch['actions'], 'actions')
 
         losses = AttrDict(total = 0)
-        losses.nll = -action_dist.log_prob(batch['actions']).mean()
+
+        if 'idx' in batch:
+            log_prob = -action_dist.log_prob(batch['actions']).mean(-1)
+            lt_5t_mask = batch['idx']<=5
+            gt_5t_mask = batch['idx']>5
+            if lt_5t_mask.sum() > 0:
+                losses.first_5_timesteps = torch.sum(lt_5t_mask*log_prob)/lt_5t_mask.sum()
+            if gt_5t_mask.sum() > 0:
+                losses.after_5_timesteps = torch.sum(gt_5t_mask*log_prob)/gt_5t_mask.sum()
         
+        losses.nll = -action_dist.log_prob(batch['actions']).mean()
         losses.total += losses.nll
         
         ### classifier loss

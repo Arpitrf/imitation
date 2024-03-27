@@ -13,6 +13,7 @@ train_config = AttrDict(
     num_epochs=1000,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
+    val_every_n_epochs=5,
     save_every_n_epochs=25,
     eval_every_n_epochs=25,
     seed=1

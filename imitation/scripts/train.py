@@ -9,15 +9,9 @@ from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
 from imitation.utils.file_utils import get_all_obs_keys_from_config, get_shape_metadata_from_dataset, get_obs_key_to_modality_from_config
 from importlib.machinery import SourceFileLoader
 
-use_accelerator = False
-if use_accelerator:
-    from accelerate import Accelerator
-    accelerator = Accelerator()
-    DEVICE = accelerator.device #'cuda'
-else:
-    DEVICE = 'cuda'
+DEVICE = 'cuda'
 
-LOG = False
+LOG = True
 WANDB_PROJECT_NAME = 'imitation'
 WANDB_ENTITY_NAME = 'ut-robin'
 
@@ -31,9 +25,6 @@ class Trainer:
         self.create_log()
         self.setup_data()
         self.setup_model()
-    
-        if use_accelerator:
-            self.use_accelerator()
 
         self.global_step = 0
 
@@ -47,16 +38,6 @@ class Trainer:
             epoch_info = self.train_epoch(epoch)
             self.model.post_epoch_update()
             
-            # if self.train_config.val_epoch_interval > 0 and epoch > 0 and epoch % self.train_config.val_epoch_interval == 0:
-            #     self.validate()
-            if self.train_config.eval_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.eval_every_n_epochs == 0:
-                eval_info = self.evaluate()
-                if self.logger is not None:
-                    self.logger.log_scalar_dict(eval_info, step=epoch, phase='eval')
-
-            if self.train_config.save_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.save_every_n_epochs == 0:
-                self.save_checkpoint(epoch)
-            
             if epoch % self.train_config.log_every_n_epochs == 0 :
                 losses = epoch_info.losses
                 if self.logger is not None:
@@ -68,6 +49,19 @@ class Trainer:
                 print('Losses')
                 for loss in losses.keys():
                     print(f'\t{loss}: {losses[loss]}', end='\n\n') 
+
+            if self.train_config.val_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.val_every_n_epochs == 0:
+                val_info = self.validate()
+                if self.logger is not None:
+                    self.logger.log_scalar_dict(val_info, step=epoch, phase='val')
+                
+            if self.train_config.eval_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.eval_every_n_epochs == 0:
+                eval_info = self.evaluate()
+                if self.logger is not None:
+                    self.logger.log_scalar_dict(eval_info, step=epoch, phase='eval')
+
+            if self.train_config.save_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.save_every_n_epochs == 0:
+                self.save_checkpoint(epoch)
 
     def train_epoch(self, epoch):
         
@@ -96,13 +90,9 @@ class Trainer:
                 self.optimizers[i].zero_grad()
 
             losses = self.model.compute_loss(batch)
+            losses.total.backward()
 
-            if use_accelerator:
-                accelerator.backward(losses.total)
-            else:
-                losses.total.backward()
-
-            torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+            # torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
 
             for i in range(len(self.optimizers)):
                 self.optimizers[i].step()
@@ -120,31 +110,34 @@ class Trainer:
 
             epoch_info.gradient_norm += torch.mean(torch.stack([torch.norm(p.grad.data) for p in self.model.parameters() if p.grad is not None]))/self.train_config.epoch_every_n_steps
             epoch_info.weight_norm += torch.mean(torch.stack([torch.norm(p.data) for p in self.model.parameters() if p.grad is not None]))/self.train_config.epoch_every_n_steps
-            
 
         return epoch_info
 
     def validate(self):
+        print("\nValidating policy...")
         self.model.eval()
         with torch.no_grad():
-            val_loss = {}
+            val_loss = AttrDict()
 
-            for batch_idx, inputs in enumerate(self.val_loader):
-                inputs = recursive_dict_list_tuple_apply(inputs, {torch.Tensor: lambda x: x.to(DEVICE)})
+            for batch in tqdm(self.val_loader):
+                batch['obs'] = process_obs_dict(batch['obs'], self.obs_key_to_modality)
+                batch = recursive_dict_list_tuple_apply(batch, {torch.Tensor: lambda x: x.to(DEVICE).float()})
 
-                outputs = self.model(inputs)
-                losses = self.model.loss(outputs, inputs)
+                losses = self.model.compute_loss(batch)
 
-                for k in losses:
-                    val_loss = log_value_in_dict(val_loss, k, float(losses[k].item())/len(self.val_loader))
+            # logging
+            for k in losses:
+                if k not in val_loss:
+                    val_loss[k] = 0
+                val_loss[k] += float(losses[k].item())/len(self.val_loader)
 
             print('#'*20, '\nValidation Losses')
             for loss in losses.keys():
                 print(f'\t{loss}: {losses[loss].item()}', end='\n\n') 
-            if self.logger is not None:
-                self.logger.log_scalar_dict(val_loss, step=self.global_step, phase=f'{self.log_prefix}/val')
-                self.model.log_outputs(outputs, inputs, losses, self.global_step, phase=f'{self.log_prefix}/val')
             print('#'*20)
+
+        self.model.train()
+        return val_loss
 
     def evaluate(self):
         return self.evaluator.evaluate(self.model)
@@ -184,11 +177,18 @@ class Trainer:
                                 data_paths=self.data_config.data,
                                 obs_keys_to_modality=self.obs_key_to_modality,
                                 obs_keys_to_normalize=self.observation_config.obs_keys_to_normalize,
+                                split='train',
                                 **self.data_config.dataset_kwargs)
         self.normalization_stats = self.train_dataset.get_normalization_stats()
-        # if self.train_config.val_epoch_interval > 0:
-        #     self.val_dataset = self.data_config.dataset_class(data_path=self.data_config.data_path, split='val')
 
+        if self.train_config.val_every_n_epochs > 0:
+            self.val_dataset = self.data_config.dataset_class(
+                                data_paths=self.data_config.data,
+                                obs_keys_to_modality=self.obs_key_to_modality,
+                                obs_keys_to_normalize=self.observation_config.obs_keys_to_normalize,
+                                split='val',
+                                **self.data_config.dataset_kwargs)
+            
         self.setup_dataloader()
     
     def setup_dataloader(self):
@@ -197,8 +197,13 @@ class Trainer:
                                 batch_size=self.train_config.batch_size,
                                 shuffle=True,
                                 num_workers=self.data_config.num_workers)
-        # if self.train_config.val_epoch_interval > 0:
-        #     self.val_loader = DataLoader(self.val_dataset, batch_size=self.train_config.batch_size, shuffle=True)
+        
+        if self.train_config.val_every_n_epochs > 0:
+            self.val_loader = DataLoader(
+                                self.train_dataset, 
+                                batch_size=self.train_config.batch_size,
+                                shuffle=True,
+                                num_workers=self.data_config.num_workers)
 
     def setup_model(self):
         model_config = AttrDict(
@@ -218,14 +223,6 @@ class Trainer:
             epoch_every_n_steps=self.train_config.epoch_every_n_steps
         )
         assert len(self.optimizers) == len(self.lr_schedulers), 'Number of optimizers and learning rate schedulers should be same'
-    
-    def use_accelerator(self):
-        self.model, self.train_loader = accelerator.prepare(self.model, self.train_loader)
-
-        for i in range(len(self.optimizers)):
-            self.optimizers[i] = accelerator.prepare(self.optimizers[i])
-            if self.lr_schedulers[i] is not None:
-                self.lr_schedulers[i] = accelerator.prepare(self.lr_schedulers[i])
 
 if __name__=='__main__':
     import argparse

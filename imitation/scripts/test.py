@@ -12,7 +12,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     import h5py
-    f = h5py.File("/home/shivin/Desktop/imitation/data/color_lift_n200_224x224.h5", 'r')['data']
+    f = h5py.File("/home/shivin/Desktop/imitation/data/color_lift_n200_fixed_sides.h5", 'r')['data']
     object_pos = []
     for demo in f.keys():
         object_pos.append(
@@ -31,8 +31,8 @@ if __name__ == "__main__":
 
 
     # Load the module
-    # model = DiffusionPolicy.load_weights(args.ckpt)
-    model = BC_RNN.load_weights(args.ckpt)
+    model = DiffusionPolicy.load_weights(args.ckpt)
+    # model = BC_RNN.load_weights(args.ckpt)
 
     import robosuite as suite
     from l2l.config.env.robosuite.color_lift import env_config
@@ -52,10 +52,10 @@ if __name__ == "__main__":
     for i in range(10000):
         action = model.get_action(obs)#np.random.uniform(low, high)
 
-        saliency_maps = list(get_saliency_maps(model, obs).values())
-        img = np.concatenate(saliency_maps, axis=1)
-        img = np.concatenate([img, obs['sideview_image'].astype(np.uint8)], axis=1)
-        # img = np.concatenate([obs['agentview_image']/255, obs['sideview_image']/255], axis=1)
+        # saliency_maps = list(get_saliency_maps(model, obs).values())
+        # img = np.concatenate(saliency_maps, axis=1)
+        # img = np.concatenate([img, obs['sideview_image'].astype(np.uint8)], axis=1)
+        img = np.concatenate([obs['agentview_image']/255, obs['sideview_image']/255], axis=1)
 
         video.append(img)
         cv2.imshow('img', img)

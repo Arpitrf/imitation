@@ -9,17 +9,18 @@ from collections import OrderedDict
 
 train_config = AttrDict(
     output_dir="/home/shivin/Desktop/imitation/experiments/",
-    batch_size=16,
+    batch_size=32,
     num_epochs=1000,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
+    val_every_n_epochs=10,
     save_every_n_epochs=25,
     eval_every_n_epochs=25,
     seed=1
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n200_fixed_sides.h5"],
+    data=["/home/shivin/Desktop/imitation/data/color_lift_n300_fixed_sides_random_init.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=10,
@@ -27,7 +28,7 @@ data_config = AttrDict(
         frame_stack=1,
         pad_frame_stack=True,
         dataset_keys=['actions'],
-        hdf5_cache_mode='all',
+        hdf5_cache_mode='low_dim',
         hdf5_use_swmr=True
     ),
     num_workers=2
@@ -61,12 +62,12 @@ observation_config = AttrDict(
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            "reference_cube_color",
+            # "reference_cube_color",
             # "object-state"
         ],
         rgb = [
             "agentview_image",
-            # "sideview_image,"
+            "sideview_image",
             "robot0_eye_in_hand_image",
         ],
         depth = [],

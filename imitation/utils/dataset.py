@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 import torch.utils.data
 
+from imitation.utils.general_utils import AttrDict
 from imitation.utils.tensor_utils import pad_sequence
 from imitation.utils.obs_utils import process_obs_dict
 
@@ -44,6 +45,8 @@ class LoadAllDataset(torch.utils.data.Dataset):
         return {'obs': {k: v[index] for k, v in self.train['obs'].items()}, 'actions': self.train['actions'][index]}
 
 class SequenceDatasetMultiFile(torch.utils.data.Dataset):
+    SPLIT = AttrDict(train= 0.9, val= 0.1)
+
     def __init__(
         self,
         data_paths,
@@ -60,6 +63,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         filter_by_attribute=None,
         obs_keys_to_normalize=[],
         load_next_obs=False,
+        split='train'
     ):
         """
         Dataset class for fetching sequences of experience.
@@ -111,6 +115,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         self.hdf5_paths = [os.path.expanduser(hdf5_pth) for hdf5_pth in data_paths]
         self.hdf5_use_swmr = hdf5_use_swmr
         self._hdf5_files = None
+        self.split = split
 
         assert hdf5_cache_mode in ["all", "low_dim", None]
         self.hdf5_cache_mode = hdf5_cache_mode
@@ -168,7 +173,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
             #     # cache getitem calls for even more speedup. We don't do this for
             #     # "low-dim" since image observations require calls to getitem anyways.
             #     print("SequenceDataset: caching get_item calls...")
-            #     self.getitem_cache = [self.get_item(i) for i in LogUtils.custom_tqdm(range(len(self)))]
+            #     self.getitem_cache = [self.get_item(i) for i in tqdm(range(len(self)))]
 
             #     # don't need the previous cache anymore
             #     del self.hdf5_cache
@@ -244,7 +249,17 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
                     self._index_to_demo_id[-1][self.total_num_sequences] = ep
                     self._index_to_file_id[self.total_num_sequences] = file_idx
                     self.total_num_sequences += 1
+        
+        self.train_split = int(self.SPLIT.train*self.total_num_sequences)
+        self.val_split = self.total_num_sequences - self.train_split
 
+        if self.split == 'train':
+            self.total_num_sequences = self.train_split
+        elif self.split == 'val':
+            self.total_num_sequences = self.val_split
+        elif self.split == 'all':
+            self.total_num_sequences = self.total_num_sequences
+        
     @property
     def hdf5_files(self):
         """
@@ -357,10 +372,14 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
                 if (k in self.obs_keys_to_modality) and (self.obs_keys_to_modality[k] == "rgb"):
                     traj_stats[k]["mean"] = traj_obs_dict[k].mean(axis=(0, 2, 3), keepdims=True) # [1, ...]
                     traj_stats[k]["sqdiff"] = ((traj_obs_dict[k] - traj_stats[k]["mean"]) ** 2).sum(axis=(0, 2, 3), keepdims=True) # [1, ...]
+                    traj_stats[k]["min"] = traj_obs_dict[k].min(axis=(0, 2, 3), keepdims=True) # [1, ...]
+                    traj_stats[k]["max"] = traj_obs_dict[k].max(axis=(0, 2, 3), keepdims=True) # [1, ...]
                 else:
                     traj_stats[k]["mean"] = traj_obs_dict[k].mean(axis=0, keepdims=True) # [1, ...]
                     traj_stats[k]["sqdiff"] = ((traj_obs_dict[k] - traj_stats[k]["mean"]) ** 2).sum(axis=0, keepdims=True) # [1, ...]
-
+                    traj_stats[k]["min"] = traj_obs_dict[k].min(axis=0, keepdims=True) # [1, ...]
+                    traj_stats[k]["max"] = traj_obs_dict[k].max(axis=0, keepdims=True) # [1, ...]
+                    
             return traj_stats
 
         def _aggregate_traj_stats(traj_stats_a, traj_stats_b):
@@ -377,7 +396,9 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
                 mean = (n_a * avg_a + n_b * avg_b) / n
                 delta = (avg_b - avg_a)
                 M2 = M2_a + M2_b + (delta ** 2) * (n_a * n_b) / n
-                merged_stats[k] = dict(n=n, mean=mean, sqdiff=M2)
+                min_v = np.minimum(traj_stats_a[k]["min"], traj_stats_b[k]["min"])
+                max_v = np.maximum(traj_stats_a[k]["max"], traj_stats_b[k]["max"])
+                merged_stats[k] = dict(n=n, mean=mean, sqdiff=M2, min=min_v, max=max_v)
             return merged_stats
 
         # Run through all trajectories. For each one, compute minimal observation statistics, and then aggregate
@@ -399,13 +420,14 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
                 traj_stats = _compute_traj_stats(obs_traj)
                 merged_stats = _aggregate_traj_stats(merged_stats, traj_stats)
-            
 
         normalization_stats = { k : {} for k in merged_stats }
         for k in merged_stats:
             # note we add a small tolerance of 1e-3 for std
             normalization_stats[k]["mean"] = merged_stats[k]["mean"].astype(np.float32)
             normalization_stats[k]["std"] = (np.sqrt(merged_stats[k]["sqdiff"] / merged_stats[k]["n"]) + 1e-3).astype(np.float32)
+            normalization_stats[k]["min"] = merged_stats[k]["min"].astype(np.float32)
+            normalization_stats[k]["max"] = merged_stats[k]["max"].astype(np.float32)
         return normalization_stats
 
     def get_normalization_stats(self):
@@ -455,8 +477,12 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         """
         Fetch dataset sequence @index (inferred through internal index map), using the getitem_cache if available.
         """
+        if self.split == 'val':
+            index += self.train_split
+
         # if self.hdf5_cache_mode == "all":
         #     return self.getitem_cache[index]
+
         return self.get_item(index)
 
     def get_item(self, index):
@@ -523,6 +549,8 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
                 prefix="next_obs",
             )
             meta["goal_obs"] = {k: goal[k][0] for k in goal}  # remove sequence dimension for goal
+
+        meta["idx"] = index_in_demo
 
         return meta
 
