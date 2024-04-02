@@ -122,5 +122,5 @@ class IdentityObsEncoder(nn.Module):
 
 class LowDimCore(MLP):
 
-    def __init__(self, input_shape, output_dim, hidden_units=[32, 32], normalization=None, activation=nn.ReLU(), output_activation=None):
-        super(LowDimCore, self).__init__(input_dim=input_shape[0], output_dim=output_dim, hidden_units=hidden_units, normalization=normalization, activation=activation, output_activation=output_activation)
+    def __init__(self, input_shape, feature_dim, hidden_units=[32, 32], normalization=None, activation=nn.ReLU(), output_activation=None):
+        super(LowDimCore, self).__init__(input_dim=input_shape[0], output_dim=feature_dim, hidden_units=hidden_units, normalization=normalization, activation=activation, output_activation=output_activation)
