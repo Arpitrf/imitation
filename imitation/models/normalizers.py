@@ -47,3 +47,6 @@ class GaussianNormalizer(nn.Module):
     
     def denormalize(self, x):
         return x * self.std + self.mean
+    
+    def __repr__(self):
+        return f"GaussianNormalizer({self.key})\nmean: {self.mean}\nstd: {self.std}\n"

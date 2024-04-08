@@ -336,7 +336,13 @@ class ImageDecoder(nn.Module):
         self.net = nn.Sequential(*net)
 
     def forward(self, x):
-        return self.net(x)
+        sh = x.shape
+        if len(sh) == 3:
+            x = x.view(-1, sh[-1])
+        out = self.net(x)
+        out = out.view(*sh[:2], *out.shape[1:])
+        return out
+
 
 
 class AutoEncoders(nn.Module):

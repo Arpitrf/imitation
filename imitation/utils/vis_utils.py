@@ -13,6 +13,8 @@ def get_saliency_maps(model, obs):
     original_images = {k: obs[k] for k in image_keys}
 
     obs = model.preprocess_obs(obs)
+    
+    # comment out following when using BCTransformer
     for k in obs:
         obs[k] = obs[k][:, None]
 

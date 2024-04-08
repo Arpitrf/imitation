@@ -132,8 +132,8 @@ class Trainer:
                 val_loss[k] += float(losses[k].item())/len(self.val_loader)
 
             print('#'*20, '\nValidation Losses')
-            for loss in losses.keys():
-                print(f'\t{loss}: {losses[loss].item()}', end='\n\n') 
+            for k in val_loss.keys():
+                print(f'\t{k}: {val_loss[k]}', end='\n\n') 
             print('#'*20)
 
         self.model.train()

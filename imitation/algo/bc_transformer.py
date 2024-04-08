@@ -34,7 +34,7 @@ class BCTransformer(BaseAlgo):
         
         # make sure outputs of all obs encoder have same feature dim as transformer's feature dim
         for modality in observation_config.encoder.keys():
-            assert policy_config.token_dim == observation_config.encoder[modality].core_kwargs, f"Token dim of transformer should be same as feature dim of obs encoder. Expected {policy_config.token_dim}, got {observation_config.encoder[modality].core_kwargs}"
+            assert len(observation_config.obs[modality]) == 0 or policy_config.token_dim == observation_config.encoder[modality].core_kwargs['feature_dim'], f"Token dim of transformer should be same as feature dim of obs encoder. Expected {policy_config.token_dim}, got {observation_config.encoder[modality].core_kwargs['feature_dim']}"
 
         # observation encoder
         obs_encoder = ObservationEncoder(observation_config, keys_to_shapes['obs_shape'], return_dict=False)
@@ -65,8 +65,11 @@ class BCTransformer(BaseAlgo):
         self.horizon = policy_config.horizon
 
     def get_optimizers_and_schedulers(self, **kwargs):
-        optimizer = torch.optim.Adam(self.nets.parameters(), lr=3e-4)
-        lr_scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=[100000], gamma=0.1)
+        assert 'num_epochs' in kwargs, 'num_epochs is required for DiffusionPolicy optimizer initialization'
+        assert 'epoch_every_n_steps' in kwargs, 'epoch_every_n_steps is required for DiffusionPolicy optimizer initialization'
+
+        optimizer = torch.optim.AdamW(self.nets.parameters(), lr=3e-4)
+        lr_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=kwargs['num_epochs']*kwargs['epoch_every_n_steps'], eta_min=1e-5)
 
         return [optimizer], [lr_scheduler]
     
@@ -129,8 +132,8 @@ class BCTransformer(BaseAlgo):
         obs = recursive_dict_list_tuple_apply(
                 obs,
                 {
-                    torch.Tensor: lambda x: x[None].float().to(self.device),
-                    np.ndarray: lambda x: torch.from_numpy(x)[None].float().to(self.device),
+                    torch.Tensor: lambda x: x[None, None].float().to(self.device),
+                    np.ndarray: lambda x: torch.from_numpy(x)[None, None].float().to(self.device),
                     type(None): lambda x: x,
                 }
             )
@@ -143,12 +146,14 @@ class BCTransformer(BaseAlgo):
         obs = self.preprocess_obs(obs)
         obs = self.nets["normalizer"].normalize(obs)
         
-        x = self.spatial_encode(obs) # (B, num_modality, token_dim) # might have to unsqueeze(1) here
+        x = self.spatial_encode(obs) # (B, T, num_modality, token_dim)
         self.latent_queue.append(x)
-        if len(self.latent_queue) > self.max_seq_len:
+        if len(self.latent_queue) > self.horizon:
             self.latent_queue.pop(0)
-        x = torch.cat(self.latent_queue, dim=1)  # (B, T, H_all)
+        
+        x = torch.cat(self.latent_queue, dim=1)  # (B, T, modalities, token_dim)
         x = self.temporal_encode(x)
+
         dist = self.nets['action_head'](x[:, -1])
         action = dist.sample()
 
@@ -158,5 +163,4 @@ class BCTransformer(BaseAlgo):
         return action[0].cpu().numpy()
         
     def reset(self):
-        self._rnn_hidden_state = None
-        self._rnn_counter = 0
+        self.latent_queue = []
