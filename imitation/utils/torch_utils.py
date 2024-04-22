@@ -61,3 +61,8 @@ def replace_bn_with_gn(root_module: nn.Module, features_per_group: int=16) -> nn
         )
     
     return root_module
+
+def freeze_module(module):
+    for child in module.children():
+        for param in child.parameters():
+            param.requires_grad = False

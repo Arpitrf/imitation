@@ -4,3 +4,4 @@ torch
 torchvision
 diffusers
 accelerate
+einops

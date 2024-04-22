@@ -48,7 +48,7 @@ def get_saliency_maps(model, obs):
 
     return saliency_dict
 
-def write_video(video_frames, filename):
+def write_video(video_frames, filename, fps=10):
     '''
     video_frames: list of frames (T, C, H, W)
     '''
@@ -56,5 +56,5 @@ def write_video(video_frames, filename):
     import imageio
     for i in range(len(video_frames)):
         video_frames[i] = cv2.cvtColor(video_frames[i], cv2.COLOR_RGB2BGR)
-    imageio.mimwrite(filename, video_frames, fps=10)
+    imageio.mimwrite(filename, video_frames, fps=fps)
 

@@ -57,15 +57,15 @@ observation_config = AttrDict(
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            # "reference_cube_color",
+            "reference_cube_color",
             # "object-state"
         ],
         rgb = [
             "agentview_image",
-            "sideview_image",
+            # "sideview_image",
             # "activeview_image",
             # "reference_image",
-            "robot0_eye_in_hand_image",
+            # "robot0_eye_in_hand_image",
         ],
         depth = [],
     ),
@@ -73,7 +73,7 @@ observation_config = AttrDict(
         "robot0_eef_pos",
         "robot0_eef_quat",
         "robot0_gripper_qpos",
-        "object-state",
+        # "object-state",
         # "agentview_image",
         # "robot0_eye_in_hand_image",
     ],
@@ -132,7 +132,7 @@ evaluator_config = AttrDict(
     evaluator=RobosuiteEvaluator,
     env_config = env_config,
     n_rollouts = 10,
-    max_steps = 100,
+    max_steps = 200,
 )
 
 

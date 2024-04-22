@@ -26,8 +26,6 @@ class Trainer:
         self.setup_data()
         self.setup_model()
 
-        self.global_step = 0
-
         self.evaluator = None
         if self.evaluator_config:
             self.evaluator = self.evaluator_config.evaluator(self.evaluator_config)
