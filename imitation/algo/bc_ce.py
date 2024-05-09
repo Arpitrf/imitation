@@ -81,6 +81,9 @@ class BC_CrossEntropy(BaseAlgo):
 
         return losses
     
+    def get_loss(self, pred, target):
+        return nn.CrossEntropyLoss()(pred, target)
+
     def preprocess_obs(self, obs):
         obs = process_obs_dict(obs, self.config.keys_to_modality) # divides by 255 and changes hwc->chw
         

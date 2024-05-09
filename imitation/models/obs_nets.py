@@ -2,6 +2,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from imitation.models.base_nets import MLP
+from collections import OrderedDict
 
 class ObservationEncoder(nn.Module):
 
@@ -52,9 +53,13 @@ class ObservationEncoder(nn.Module):
 
         return feture_dim
     
-    def forward(self, obs_dict):
-        if self.return_dict:
-            return {k: v(obs_dict[k]) for k, v in self.obs_to_nets.items()}
+    def forward(self, obs_dict, return_dict=False):
+        if self.return_dict or return_dict:
+            ret = OrderedDict()
+            for k, v in self.obs_to_nets.items():
+                ret[k] = v(obs_dict[k])
+            return ret
+            # return {k: v(obs_dict[k]) for k, v in self.obs_to_nets.items()}
         else:
             return torch.cat([v(obs_dict[k]) for k, v in self.obs_to_nets.items()], dim=-1)
 
