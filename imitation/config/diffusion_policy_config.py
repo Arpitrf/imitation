@@ -10,7 +10,7 @@ from collections import OrderedDict
 seq_length = 8
 
 train_config = AttrDict(
-    output_dir="/home/shivin/Desktop/imitation/experiments/",
+    output_dir="/home/shivin/imitation/experiments/",
     batch_size=32,
     num_epochs=1000,
     epoch_every_n_steps=500,
@@ -22,7 +22,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n300_fixed_sides_random_init.h5"],
+    data=["/home/shivin/imitation/data/multi_stage_n300.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=seq_length,
@@ -71,11 +71,10 @@ observation_config = AttrDict(
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            # "reference_cube_color",
+            "privileged_info",
         ],
         rgb = [
-            "agentview_image",
-            "sideview_image",
+            "activeview_image",
             "robot0_eye_in_hand_image",
         ],
         depth = [],
@@ -117,13 +116,13 @@ observation_config = AttrDict(
     )
 )
 
-from l2l.config.env.robosuite.color_lift import env_config
+from l2l.config.env.robosuite.multi_stage import env_config
 from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
 evaluator_config = AttrDict(
     evaluator=RobosuiteEvaluator,
     env_config = env_config,
     n_rollouts = 10,
-    max_steps = 50,
+    max_steps = 100,
 )
 
 config = AttrDict(
