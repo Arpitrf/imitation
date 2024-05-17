@@ -39,7 +39,7 @@ policy_config = AttrDict(
     policy_class=BCCrossEntropyEnsemble,
     output_dim=512,
     hidden_units=[512, 512],
-    action_categories=8, # need to provide from domain knowledge
+    action_categories=9, # need to provide from domain knowledge
     n_ensemble=1,
 )
 
