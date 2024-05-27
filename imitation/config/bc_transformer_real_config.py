@@ -8,9 +8,9 @@ import torch.nn as nn
 from collections import OrderedDict
 
 train_config = AttrDict(
-    output_dir="/home/shivin/Desktop/imitation/experiments/",
+    output_dir="/home/shivin/learning2look/experiments/",
     batch_size=16,
-    num_epochs=1010,
+    num_epochs=201,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
     val_every_n_epochs=10,
@@ -20,7 +20,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n300_fixed_sides_random_init.h5"],
+    data=["/home/shivin/learning2look/data/pick_dataset/pick_cup_n8.h5", "/home/shivin/learning2look/data/pick_dataset/pick_can_n8.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=10,
@@ -54,28 +54,21 @@ policy_config = AttrDict(
 observation_config = AttrDict(
     obs = OrderedDict(
         low_dim = [
-            # "robot0_eef_pos",
-            # "robot0_eef_quat",
-            # "robot0_gripper_qpos",
-            "reference_cube_color",
-            "obs_embeddings"
+            "right",
+            # "base_delta_pose",
+            # "base_velocity",
         ],
         rgb = [
-            # "agentview_image",
-            # "sideview_image",
-            # "activeview_image",
-            # "reference_image",
-            # "robot0_eye_in_hand_image",
+            "tiago_head_image",
         ],
-        depth = [],
+        depth = [
+            "tiago_head_depth",
+        ],
     ),
     obs_keys_to_normalize = [
-        # "robot0_eef_pos",
-        # "robot0_eef_quat",
-        # "robot0_gripper_qpos",
-        # "object-state",
-        # "agentview_image",
-        # "robot0_eye_in_hand_image",
+        "right",
+        # "base_delta_pose",
+        # "base_velocity",
     ],
     encoder = AttrDict(
         low_dim = AttrDict(
@@ -103,19 +96,21 @@ observation_config = AttrDict(
             ),
         ),
         depth = AttrDict(
-            core_class=None,
-            core_kwargs=dict(),
+            core_class=VisionCore,
+            core_kwargs=dict(
+                backbone_class=ResNet18,
+                backbone_kwargs=None,
+                feature_dim=policy_config.token_dim,
+                pool_class=SpatialSoftmax,
+                pool_kwargs=dict(
+                    num_kp=32,
+                    learnable_temperature=False,
+                    temperature=1.0,
+                    noise_std=0.0,
+                ),
+            ),
         ),
     )
-)
-
-from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
-from l2l.config.env.robosuite.color_lift import env_config
-evaluator_config = AttrDict(
-    evaluator=RobosuiteEvaluator,
-    env_config = env_config,
-    n_rollouts = 10,
-    max_steps = 60,
 )
 
 config = AttrDict(
@@ -123,5 +118,5 @@ config = AttrDict(
     data_config=data_config,
     observation_config=observation_config,
     policy_config=policy_config,
-    evaluator_config=evaluator_config,
+    evaluator_config=None,
 )
