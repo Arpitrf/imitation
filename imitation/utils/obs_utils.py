@@ -10,7 +10,8 @@ def process_obs(obs, modality):
     elif modality == 'rgb':
         return batch_image_hwc_to_chw(obs)/255.0
     elif modality == 'depth':
-        raise NotImplementedError("Depth processing not implemented")
+        assert obs.max() <= 1, "depth is not normalized"
+        return batch_image_hwc_to_chw(obs)
     else:
         raise ValueError(f"Modality {modality} not supported")
     
