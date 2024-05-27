@@ -61,7 +61,14 @@ class ObservationEncoder(nn.Module):
             return ret
             # return {k: v(obs_dict[k]) for k, v in self.obs_to_nets.items()}
         else:
-            return torch.cat([v(obs_dict[k]) for k, v in self.obs_to_nets.items()], dim=-1)
+            # Handles 1 dimensional observation
+            output = []
+            for k, v in self.obs_to_nets.items():
+                out = v(obs_dict[k])
+                if len(out.shape) == 1:
+                    out = out.unsqueeze(0)
+                output.append(out)
+            return torch.cat(output, dim=-1)
 
 class VisionCore(nn.Module):
     def __init__(self,
