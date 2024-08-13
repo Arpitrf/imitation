@@ -20,7 +20,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/learning2look/data/skill_color_pnp_n200.h5"],
+    data=["/home/shivin/learning2look/data/skill_color_pnp_language_n200.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=1,
@@ -94,7 +94,7 @@ observation_config = AttrDict(
 
 from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
 
-from l2l.config.env.robosuite.skill_color_pnp import env_config
+from l2l.config.env.robosuite.skill_color_pnp_language import env_config
 evaluator_config = AttrDict(
     evaluator=RobosuiteEvaluator,
     env_config = env_config,

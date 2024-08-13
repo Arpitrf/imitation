@@ -4,23 +4,26 @@ from imitation.models.distribution_nets import MDN, Gaussian
 from imitation.models.image_nets import ResNet18, ResNet34, SpatialSoftmax, R3M, VisionTransformer
 from imitation.models.obs_nets import VisionCore, LowDimCore
 from imitation.utils.dataset import SequenceDatasetMultiFile
+from imitation.models.data_augmentation import BatchWiseImgColorJitterAug, TranslationAug
 import torch.nn as nn
 from collections import OrderedDict
 
 train_config = AttrDict(
     output_dir="/home/shivin/learning2look/experiments/",
     batch_size=16,
-    num_epochs=201,
+    num_epochs=501,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
-    val_every_n_epochs=10,
-    save_every_n_epochs=25,
+    val_every_n_epochs=5,
+    save_every_n_epochs=10,
     eval_every_n_epochs=-1,
     seed=1
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/learning2look/data/pick_dataset/pick_cup_n8.h5", "/home/shivin/learning2look/data/pick_dataset/pick_can_n8.h5"],
+    # data=["/home/shivin/learning2look/data/pick_dataset/pick_cup_n40.h5", "/home/shivin/learning2look/data/pick_dataset/pick_can_n40.h5"],
+    # data=["/home/shivin/learning2look/data/apple_dataset/red_apple_n30.h5", "/home/shivin/learning2look/data/apple_dataset/green_apple_n30.h5"],
+    data=["/home/shivin/learning2look/data/place_dataset/place_pink_n25.h5", "/home/shivin/learning2look/data/place_dataset/place_green_n25.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=10,
@@ -55,8 +58,9 @@ observation_config = AttrDict(
     obs = OrderedDict(
         low_dim = [
             "right",
-            # "base_delta_pose",
+            "base_delta_pose",
             # "base_velocity",
+            "privileged_info",
         ],
         rgb = [
             "tiago_head_image",
@@ -67,7 +71,7 @@ observation_config = AttrDict(
     ),
     obs_keys_to_normalize = [
         "right",
-        # "base_delta_pose",
+        "base_delta_pose",
         # "base_velocity",
     ],
     encoder = AttrDict(
@@ -94,6 +98,25 @@ observation_config = AttrDict(
                     noise_std=0.0,
                 ),
             ),
+            augmentation=[
+                AttrDict(
+                    aug_class=TranslationAug,
+                    aug_kwargs=dict(
+                        translation=15
+                    )
+                ),
+                AttrDict(
+                    aug_class=BatchWiseImgColorJitterAug,
+                    aug_kwargs=dict(
+                        brightness=0.3,
+                        contrast=0.3,
+                        saturation=0.3,
+                        hue=0.3,
+                        epsilon=0.1
+                    )
+                )
+            ]
+                    
         ),
         depth = AttrDict(
             core_class=VisionCore,
@@ -109,6 +132,14 @@ observation_config = AttrDict(
                     noise_std=0.0,
                 ),
             ),
+            augmentation=[
+                AttrDict(
+                    aug_class=TranslationAug,
+                    aug_kwargs=dict(
+                        translation=15
+                    )
+                )
+            ]
         ),
     )
 )
