@@ -8,7 +8,7 @@ import torch.nn as nn
 from collections import OrderedDict
 
 train_config = AttrDict(
-    output_dir="/home/jiahenghu/project/l2l/l2l/bc_weight/experiments/",
+    output_dir="/home/shivin/Desktop/imitation/experiments/",
     batch_size=32,
     num_epochs=50,
     epoch_every_n_steps=50,
@@ -20,7 +20,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/jiahenghu/data/new_ms.h5"],
+    data=["/home/shivin/Desktop/learning2look/data/skill_multi_stage_clip_unpartitioned_n200.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=1,
@@ -64,7 +64,7 @@ observation_config = AttrDict(
         "robot0_eef_pos",
         "robot0_eef_quat",
         "robot0_gripper_qpos",
-        "object-state",
+        # "object-state",
         # "agentview_image",
         # "robot0_eye_in_hand_image",
     ],

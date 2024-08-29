@@ -1,5 +1,5 @@
 from imitation.utils.general_utils import AttrDict
-from imitation.algo.bc_ce_ensemble import BCCrossEntropyEnsemble
+from imitation.algo.bc_ce import BC_CrossEntropy
 from imitation.models.distribution_nets import MDN, Gaussian
 from imitation.models.image_nets import ResNet18, ResNet34, SpatialSoftmax, R3M, VisionTransformer
 from imitation.models.obs_nets import VisionCore, LowDimCore
@@ -8,19 +8,19 @@ import torch.nn as nn
 from collections import OrderedDict
 
 train_config = AttrDict(
-    output_dir="/home/jiahenghu/Desktop/imitation/kitchen_ens/",
+    output_dir="/home/shivin/Desktop/imitation/experiments/",
     batch_size=32,
     num_epochs=50,
     epoch_every_n_steps=50,
     log_every_n_epochs=1,
-    val_every_n_epochs=5,
-    save_every_n_epochs=5,
-    eval_every_n_epochs=5,
+    val_every_n_epochs=10,
+    save_every_n_epochs=10,
+    eval_every_n_epochs=10,
     seed=1
 )
 
 data_config = AttrDict(
-    data=["/home/jiahenghu/data/abc.h5"],
+    data=["/home/shivin/Desktop/learning2look/data/skill_kitchen_clip_unpartitioned_n200.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=1,
@@ -36,11 +36,10 @@ data_config = AttrDict(
 
 # BC Catagorical
 policy_config = AttrDict(
-    policy_class=BCCrossEntropyEnsemble,
+    policy_class=BC_CrossEntropy,
     output_dim=512,
     hidden_units=[512, 512],
     action_categories=9, # need to provide from domain knowledge
-    n_ensemble=1,
 )
 
 observation_config = AttrDict(
@@ -67,7 +66,7 @@ observation_config = AttrDict(
         "robot0_eef_pos",
         "robot0_eef_quat",
         "robot0_gripper_qpos",
-        "object-state",
+        # "object-state",
         # "agentview_image",
         # "robot0_eye_in_hand_image",
     ],
@@ -112,14 +111,6 @@ evaluator_config = AttrDict(
     n_rollouts = 10,
     max_steps = 15,
 )
-
-# from l2l.config.env.robosuite.skill_camera_color_pnp import env_config
-# evaluator_config = AttrDict(
-#     evaluator=RobosuiteEvaluator,
-#     env_config = env_config,
-#     n_rollouts = 10,
-#     max_steps = 10,
-# )
 
 config = AttrDict(
     train_config=train_config,

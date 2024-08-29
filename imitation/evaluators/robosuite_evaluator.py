@@ -23,7 +23,7 @@ class RobosuiteEvaluator:
                 action = policy.get_action(obs)
                 obs, reward, done, _ = self.env.step(action)
                 
-                self.env.render()
+                # self.env.render()
                 if done:
                     success[n] = 1
                     timsteps[n] = steps
