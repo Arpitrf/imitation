@@ -15,8 +15,8 @@ def get_saliency_maps(model, obs):
     obs = model.preprocess_obs(obs)
     
     # comment out following when using BCTransformer
-    for k in obs:
-        obs[k] = obs[k][:, None]
+    # for k in obs:
+    #     obs[k] = obs[k][:, None]
 
     model.zero_grad()
     model.eval()

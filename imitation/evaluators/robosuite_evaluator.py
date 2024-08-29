@@ -22,12 +22,12 @@ class RobosuiteEvaluator:
             for steps in range(self.max_steps):
                 action = policy.get_action(obs)
                 obs, reward, done, _ = self.env.step(action)
-
+                
+                # self.env.render()
                 if done:
                     success[n] = 1
                     timsteps[n] = steps
                     break
-                self.env.render()
         
         eval_info = {
             'success_rate': np.mean(success),

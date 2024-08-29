@@ -8,7 +8,7 @@ import torch.nn as nn
 from collections import OrderedDict
 
 train_config = AttrDict(
-    output_dir="/home/shivin/Desktop/imitation/experiments/",
+    output_dir="/home/shivin/imitation/experiments/",
     batch_size=16,
     num_epochs=1000,
     epoch_every_n_steps=500,
@@ -20,7 +20,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_pnp_n200.h5"],
+    data=["/home/shivin/imitation/data/multi_stage_n300.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=10,
@@ -57,15 +57,11 @@ observation_config = AttrDict(
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            "reference_cube_color",
-            # "object-state"
+            "privileged_info",
         ],
         rgb = [
-            "agentview_image",
-            # "sideview_image",
-            # "activeview_image",
-            # "reference_image",
-            # "robot0_eye_in_hand_image",
+            "activeview_image",
+            "robot0_eye_in_hand_image",
         ],
         depth = [],
     ),
@@ -73,9 +69,6 @@ observation_config = AttrDict(
         "robot0_eef_pos",
         "robot0_eef_quat",
         "robot0_gripper_qpos",
-        # "object-state",
-        # "agentview_image",
-        # "robot0_eye_in_hand_image",
     ],
     encoder = AttrDict(
         low_dim = AttrDict(
@@ -127,12 +120,12 @@ from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
 #     max_steps = 200,
 # )
 
-from l2l.config.env.robosuite.color_pnp import env_config
+from l2l.config.env.robosuite.multi_stage import env_config
 evaluator_config = AttrDict(
     evaluator=RobosuiteEvaluator,
     env_config = env_config,
     n_rollouts = 10,
-    max_steps = 200,
+    max_steps = 100,
 )
 
 

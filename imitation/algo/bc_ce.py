@@ -83,7 +83,6 @@ class BC_CrossEntropy(BaseAlgo):
     
     def preprocess_obs(self, obs):
         obs = process_obs_dict(obs, self.config.keys_to_modality) # divides by 255 and changes hwc->chw
-        
         obs = recursive_dict_list_tuple_apply(
                 obs,
                 {

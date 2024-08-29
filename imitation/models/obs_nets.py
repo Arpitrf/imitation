@@ -2,6 +2,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from imitation.models.base_nets import MLP
+from collections import OrderedDict
 
 class ObservationEncoder(nn.Module):
 
@@ -16,8 +17,21 @@ class ObservationEncoder(nn.Module):
         self.keys_to_shapes = keys_to_shapes
 
         self.obs_to_modality = {}
+        self.modality_to_aug = nn.ModuleDict()
         self.obs_to_nets = nn.ModuleDict()
         for modality, obs_keys in config.obs.items():
+            
+            if 'augmentation' in config.encoder[modality].keys() and \
+                len(config.encoder[modality].augmentation) > 0 and \
+                len(obs_keys) > 0:
+
+                aug_list = []
+                for aug in config.encoder[modality].augmentation:
+                    aug_list.append(
+                        aug.aug_class(input_shape=self.keys_to_shapes[obs_keys[0]], **aug.aug_kwargs)
+                    ) # assuming all obs of each modality are of same shape
+                self.modality_to_aug[modality] = nn.Sequential(*aug_list)
+
             for obs_key in obs_keys:
                 self.obs_to_modality[obs_key] = modality
 
@@ -35,7 +49,9 @@ class ObservationEncoder(nn.Module):
                         )
                     
                 elif modality == 'depth':
-                    pass
+                    self.obs_to_nets[obs_key] = config.encoder[modality].core_class(
+                            input_shape=self.keys_to_shapes[obs_key], **config.encoder[modality].core_kwargs
+                        )
                 else:
                     raise ValueError(f"Modality {modality} not supported")
                     
@@ -52,11 +68,31 @@ class ObservationEncoder(nn.Module):
 
         return feture_dim
     
-    def forward(self, obs_dict):
-        if self.return_dict:
-            return {k: v(obs_dict[k]) for k, v in self.obs_to_nets.items()}
+    def apply_augmentation(self, obs_key, obs):
+        modality = self.obs_to_modality[obs_key]
+        if self.training and modality in self.modality_to_aug.keys():
+            return self.modality_to_aug[modality](obs)
+        
+        return obs
+
+    def forward(self, obs_dict, return_dict=False):
+        if self.return_dict or return_dict:
+            ret = OrderedDict()
+            for k, v in self.obs_to_nets.items():
+                obs = self.apply_augmentation(k, obs_dict[k])
+                ret[k] = v(obs)
+            return ret
+            # return {k: v(obs_dict[k]) for k, v in self.obs_to_nets.items()}
         else:
-            return torch.cat([v(obs_dict[k]) for k, v in self.obs_to_nets.items()], dim=-1)
+            # Handles 1 dimensional observation
+            output = []
+            for k, v in self.obs_to_nets.items():
+                obs = self.apply_augmentation(k, obs_dict[k])
+                out = v(obs)
+                if len(out.shape) == 1:
+                    out = out.unsqueeze(0)
+                output.append(out)
+            return torch.cat(output, dim=-1)
 
 class VisionCore(nn.Module):
     def __init__(self,
