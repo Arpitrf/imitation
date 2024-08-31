@@ -160,3 +160,45 @@ class LowDimCore(MLP):
 
     def __init__(self, input_shape, feature_dim, hidden_units=[32, 32], normalization=None, activation=nn.ReLU(), output_activation=None):
         super(LowDimCore, self).__init__(input_dim=input_shape[0], output_dim=feature_dim, hidden_units=hidden_units, normalization=normalization, activation=activation, output_activation=output_activation)
+
+
+from imitation.models.image_nets import ImageDecoder
+class ObservationDecoder(nn.Module):
+
+    def __init__(
+            self,
+            latent_dim,
+            config,
+            keys_to_shapes
+        ):
+        super(ObservationDecoder, self).__init__()
+        self.latent_dim = latent_dim
+
+        self.reconstruction_nets = nn.ModuleDict()
+        self.obs_to_modality = {}
+        for modality, obs_keys in config.obs.items():
+            for obs_key in obs_keys:
+                self.obs_to_modality[obs_key] = modality
+
+                if modality == 'low_dim':
+                    self.reconstruction_nets[obs_key] = MLP(
+                        input_dim=self.latent_dim,
+                        output_dim=np.prod(keys_to_shapes[obs_key]),
+                        hidden_units=[32],
+                        activation=nn.LeakyReLU(0.2),
+                        output_activation=None
+                    )
+
+                elif modality == 'rgb':
+                    self.reconstruction_nets[obs_key] = ImageDecoder(input_dim=self.latent_dim, img_shape=keys_to_shapes[obs_key])
+                    
+                elif modality == 'depth':
+                    pass
+                else:
+                    raise ValueError(f"Modality {modality} not supported")
+
+    def output_shape(self):
+        return {k: v.output_shape() for k, v in self.reconstruction_nets.items()}
+
+    def forward(self, latent):
+        return {k: v(latent) for k, v in self.reconstruction_nets.items()}

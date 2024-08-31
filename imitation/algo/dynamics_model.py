@@ -5,54 +5,13 @@ import torch.nn as nn
 from imitation.algo.base_algo import BaseAlgo
 from imitation.utils.general_utils import AttrDict
 from imitation.models.normalizers import DictNormalizer
-from imitation.models.obs_nets import ObservationEncoder
+from imitation.models.obs_nets import ObservationEncoder, ObservationDecoder
 from imitation.models.base_nets import MLP
-from imitation.models.image_nets import ImageDecoder
 from imitation.models.distribution_nets import Gaussian
 
 from imitation.utils.obs_utils import process_obs_dict
 from imitation.utils.tensor_utils import recursive_dict_list_tuple_apply
 from imitation.utils.file_utils import get_obs_key_to_modality_from_config
-
-class ObservationDecoder(nn.Module):
-
-    def __init__(
-            self,
-            latent_dim,
-            config,
-            keys_to_shapes
-        ):
-        super(ObservationDecoder, self).__init__()
-        self.latent_dim = latent_dim
-
-        self.reconstruction_nets = nn.ModuleDict()
-        self.obs_to_modality = {}
-        for modality, obs_keys in config.obs.items():
-            for obs_key in obs_keys:
-                self.obs_to_modality[obs_key] = modality
-
-                if modality == 'low_dim':
-                    self.reconstruction_nets[obs_key] = MLP(
-                        input_dim=self.latent_dim,
-                        output_dim=np.prod(keys_to_shapes[obs_key]),
-                        hidden_units=[32],
-                        activation=nn.LeakyReLU(0.2),
-                        output_activation=None
-                    )
-
-                elif modality == 'rgb':
-                    self.reconstruction_nets[obs_key] = ImageDecoder(input_dim=self.latent_dim, img_shape=keys_to_shapes[obs_key])
-                    
-                elif modality == 'depth':
-                    pass
-                else:
-                    raise ValueError(f"Modality {modality} not supported")
-
-    def output_shape(self):
-        return {k: v.output_shape() for k, v in self.reconstruction_nets.items()}
-
-    def forward(self, latent):
-        return {k: v(latent) for k, v in self.reconstruction_nets.items()}
 
 class ReconstructionDynamicsModel(BaseAlgo):
 
