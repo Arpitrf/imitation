@@ -148,7 +148,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
         # maybe prepare for observation normalization
         self.obs_normalization_stats = None
-        self.normalization_stats = self.normalize_obs_and_actions(obs_keys_to_normalize)
+        self.normalization_stats = self.compute_normalization_stats(obs_keys_to_normalize)
 
         # maybe store dataset in memory for fast access
         if self.hdf5_cache_mode in ["all", "low_dim"]:
@@ -356,8 +356,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
         return all_data
 
-    # TODO: Skipping for now
-    def normalize_obs_and_actions(self, obs_keys_to_normalize):
+    def compute_normalization_stats(self, obs_keys_to_normalize):
         """
         Computes a dataset-wide mean and standard deviation for the observations 
         (per dimension and per obs key) and returns it.
@@ -404,9 +403,11 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         # Run through all trajectories. For each one, compute minimal observation statistics, and then aggregate
         # with the previous statistics.
         ep = self.demos[0][0]
-        obs_traj = {k: self.hdf5_files[0]["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in obs_keys_to_normalize}
+        obs_traj = {k: self.hdf5_files[0][f"data/{ep}/obs/{k}"][()].astype('float32') for k in obs_keys_to_normalize}
         obs_traj = process_obs_dict(obs_traj, self.obs_keys_to_modality)
-        obs_traj['actions'] = self.hdf5_files[0]["data/{}/actions".format(ep)][()].astype('float32')
+
+        for dataset_key in self.dataset_keys:
+            obs_traj[dataset_key] = self.hdf5_files[0][f"data/{ep}/{dataset_key}"][()].astype('float32')
 
         merged_stats = _compute_traj_stats(obs_traj)
 
@@ -414,9 +415,11 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
             for ep_idx, ep in enumerate(demo):
                 if demo_idx == 0 and ep_idx == 0:
                     continue
-                obs_traj = {k: self.hdf5_files[demo_idx]["data/{}/obs/{}".format(ep, k)][()].astype('float32') for k in obs_keys_to_normalize}
+                obs_traj = {k: self.hdf5_files[demo_idx][f"data/{ep}/obs/{k}"][()].astype('float32') for k in obs_keys_to_normalize}
                 obs_traj = process_obs_dict(obs_traj, self.obs_keys_to_modality)
-                obs_traj['actions'] = self.hdf5_files[demo_idx]["data/{}/actions".format(ep)][()].astype('float32')
+                
+                for dataset_key in self.dataset_keys:
+                    obs_traj[dataset_key] = self.hdf5_files[demo_idx][f"data/{ep}/{dataset_key}"][()].astype('float32')
 
                 traj_stats = _compute_traj_stats(obs_traj)
                 merged_stats = _aggregate_traj_stats(merged_stats, traj_stats)
