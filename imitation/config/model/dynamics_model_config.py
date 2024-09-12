@@ -20,7 +20,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/Desktop/imitation/data/color_lift_n300_fixed_sides_random_init.h5"],
+    data=["/home/shivin/Desktop/imitation/data/old/color_lift_n300_fixed_sides_random_init.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=2,
@@ -38,6 +38,7 @@ policy_config = AttrDict(
     policy_class=ReconstructionInverseDynamicsModel,
     latent_dim=256,
     hidden_units=[128, 128],
+    action_normalization_type='gaussian',
 )
 
 observation_config = AttrDict(
@@ -56,14 +57,11 @@ observation_config = AttrDict(
         ],
         depth = [],
     ),
-    obs_keys_to_normalize = [
-        # "robot0_eef_pos",
-        # "robot0_eef_quat",
-        # "robot0_gripper_qpos",
-        # "object-state",
-        # "agentview_image",
-        # "robot0_eye_in_hand_image",
-    ],
+    obs_keys_to_normalize = {
+        "robot0_eef_pos": 'gaussian',
+        "robot0_eef_quat": 'gaussian',
+        "robot0_gripper_qpos": 'gaussian',
+    },
     encoder = AttrDict(
         low_dim = AttrDict(
             core_class=None,#LowDimCore,

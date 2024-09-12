@@ -38,7 +38,9 @@ class DiffusionPolicy(BaseAlgo):
         action_dim = keys_to_shapes['ac_dim']
         
         self.nets = nn.ModuleDict()
-        normalizer = DictNormalizer(config.normalization_stats, type='gaussian')
+        key_to_norm_type = observation_config.obs_keys_to_normalize
+        key_to_norm_type['actions'] = config.policy_config.action_normalization_type
+        normalizer = DictNormalizer(config.normalization_stats, key_to_norm_type=key_to_norm_type)
         self.nets["normalizer"] = normalizer
 
         obs_encoder = ObservationEncoder(observation_config, keys_to_shapes['obs_shape'], return_dict=False)
@@ -91,7 +93,7 @@ class DiffusionPolicy(BaseAlgo):
         lr_scheduler = get_scheduler(
             name='cosine',
             optimizer=optimizer,
-            num_warmup_steps=500,
+            num_warmup_steps=1000,
             num_training_steps=kwargs['num_epochs'] * kwargs['epoch_every_n_steps']
         )
 
@@ -102,7 +104,7 @@ class DiffusionPolicy(BaseAlgo):
     
     def compute_loss(self, batch):
         actions = batch['actions']
-        # actions = self.nets["normalizer"].normalize_by_key(actions, 'actions')
+        actions = self.nets["normalizer"].normalize_by_key(actions, 'actions')
         B, T = actions.shape[:2]
 
         # obs as global cond
@@ -215,7 +217,7 @@ class DiffusionPolicy(BaseAlgo):
                 sample=pred_action).prev_sample
         
         # unnormalize actions
-        # pred_action = self.nets["normalizer"].denormalize_by_key(pred_action, 'actions')
+        pred_action = self.nets["normalizer"].denormalize_by_key(pred_action, 'actions')
 
         start = self.n_obs_steps - 1
         end = start + self.n_action_steps
@@ -236,7 +238,7 @@ class DiffusionPolicy(BaseAlgo):
 
 if __name__=='__main__':
     from imitation.utils.general_utils import AttrDict
-    from imitation.config.diffusion_policy_config import config
+    from imitation.config.model.diffusion_policy_config import config
     from imitation.utils.file_utils import get_all_obs_keys_from_config, get_shape_metadata_from_dataset, get_obs_key_to_modality_from_config
 
     obs_keys = get_all_obs_keys_from_config(config.observation_config)

@@ -11,7 +11,7 @@ from importlib.machinery import SourceFileLoader
 
 DEVICE = 'cuda'
 
-LOG = True
+LOG = False
 WANDB_PROJECT_NAME = 'imitation'
 WANDB_ENTITY_NAME = 'ut-robin'
 

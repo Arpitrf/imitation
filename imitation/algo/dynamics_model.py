@@ -30,7 +30,9 @@ class ReconstructionDynamicsModel(BaseAlgo):
         action_dim = keys_to_shapes['ac_dim']
 
         self.nets = nn.ModuleDict()
-        normalizer = DictNormalizer(config.normalization_stats, type='gaussian')
+        key_to_norm_type = observation_config.obs_keys_to_normalize
+        key_to_norm_type['actions'] = config.policy_config.action_normalization_type
+        normalizer = DictNormalizer(config.normalization_stats, key_to_norm_type=key_to_norm_type)
         self.nets["normalizer"] = normalizer
         
         obs_encoder = ObservationEncoder(observation_config, keys_to_shapes['obs_shape'], return_dict=False)

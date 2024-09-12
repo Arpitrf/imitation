@@ -8,7 +8,7 @@ import torch.nn as nn
 from collections import OrderedDict
 
 train_config = AttrDict(
-    output_dir="/home/shivin/imitation/experiments/",
+    output_dir="/home/shivin/Desktop/imitation/experiments/",
     batch_size=16,
     num_epochs=1000,
     epoch_every_n_steps=500,
@@ -48,7 +48,8 @@ policy_config = AttrDict(
     action_head=MDN,
     action_head_kwargs=dict(
         num_gaussians=5
-    )
+    ),
+    action_normalization_type='gaussian',
 )
 
 observation_config = AttrDict(
@@ -57,19 +58,18 @@ observation_config = AttrDict(
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            "privileged_info",
         ],
         rgb = [
-            "activeview_image",
+            "agentview_image",
             "robot0_eye_in_hand_image",
         ],
         depth = [],
     ),
-    obs_keys_to_normalize = [
-        "robot0_eef_pos",
-        "robot0_eef_quat",
-        "robot0_gripper_qpos",
-    ],
+    obs_keys_to_normalize = {
+        "robot0_eef_pos": 'gaussian',
+        "robot0_eef_quat": 'gaussian',
+        "robot0_gripper_qpos": 'gaussian',
+    },
     encoder = AttrDict(
         low_dim = AttrDict(
             core_class=LowDimCore,
@@ -104,13 +104,13 @@ observation_config = AttrDict(
 
 from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
 
-# from l2l.config.env.robosuite.color_lift import env_config
-# evaluator_config = AttrDict(
-#     evaluator=RobosuiteEvaluator,
-#     env_config = env_config,
-#     n_rollouts = 10,
-#     max_steps = 60,
-# )
+from l2l.config.env.robosuite.color_lift import env_config
+evaluator_config = AttrDict(
+    evaluator=RobosuiteEvaluator,
+    env_config = env_config,
+    n_rollouts = 10,
+    max_steps = 60,
+)
 
 # from l2l.config.env.robosuite.camera_color_pnp_imitation import env_config
 # evaluator_config = AttrDict(
@@ -120,13 +120,13 @@ from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
 #     max_steps = 200,
 # )
 
-from l2l.config.env.robosuite.multi_stage import env_config
-evaluator_config = AttrDict(
-    evaluator=RobosuiteEvaluator,
-    env_config = env_config,
-    n_rollouts = 10,
-    max_steps = 100,
-)
+# from l2l.config.env.robosuite.multi_stage import env_config
+# evaluator_config = AttrDict(
+#     evaluator=RobosuiteEvaluator,
+#     env_config = env_config,
+#     n_rollouts = 10,
+#     max_steps = 100,
+# )
 
 
 config = AttrDict(

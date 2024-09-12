@@ -61,8 +61,18 @@ policy_config = AttrDict(
         set_alpha_to_one=True,
         steps_offset=0,
         prediction_type='epsilon'
-    )
-
+    ),
+    # noise_schedular_class=diffusers.schedulers.scheduling_ddpm.DDPMScheduler,
+    # noise_schedular_kwargs=dict(
+    #     num_train_timesteps=100,
+    #     beta_start=1e-4,
+    #     beta_end=2e-2,
+    #     beta_schedule="squaredcos_cap_v2",
+    #     clip_sample=True,
+    #     variance_type='fixed_small',
+    #     prediction_type='epsilon'
+    # ),
+    action_normalization_type=None, #'gaussian', 'bounds'
 )
 
 observation_config = AttrDict(
@@ -71,19 +81,18 @@ observation_config = AttrDict(
             "robot0_eef_pos",
             "robot0_eef_quat",
             "robot0_gripper_qpos",
-            "privileged_info",
         ],
         rgb = [
-            "activeview_image",
+            "agentview_image",
             "robot0_eye_in_hand_image",
         ],
         depth = [],
     ),
-    obs_keys_to_normalize = [
-        "robot0_eef_pos",
-        "robot0_eef_quat",
-        "robot0_gripper_qpos",
-    ],
+    obs_keys_to_normalize = {
+        "robot0_eef_pos": 'gaussian',
+        "robot0_eef_quat": 'gaussian',
+        "robot0_gripper_qpos": 'gaussian',
+    },
     encoder = AttrDict(
         low_dim = AttrDict(
             core_class=None,#LowDimCore,

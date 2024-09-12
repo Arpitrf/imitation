@@ -61,7 +61,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
         hdf5_cache_mode=None,
         hdf5_use_swmr=True,
         filter_by_attribute=None,
-        obs_keys_to_normalize=[],
+        obs_keys_to_normalize={},
         load_next_obs=False,
         split='train'
     ):
@@ -148,7 +148,7 @@ class SequenceDatasetMultiFile(torch.utils.data.Dataset):
 
         # maybe prepare for observation normalization
         self.obs_normalization_stats = None
-        self.normalization_stats = self.compute_normalization_stats(obs_keys_to_normalize)
+        self.normalization_stats = self.compute_normalization_stats(list(obs_keys_to_normalize.keys()))
 
         # maybe store dataset in memory for fast access
         if self.hdf5_cache_mode in ["all", "low_dim"]:

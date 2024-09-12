@@ -29,7 +29,9 @@ class BCTransformer(BaseAlgo):
         action_dim = keys_to_shapes['ac_dim']
 
         self.nets = nn.ModuleDict()
-        normalizer = DictNormalizer(config.normalization_stats, type='gaussian')
+        key_to_norm_type = observation_config.obs_keys_to_normalize
+        key_to_norm_type['actions'] = config.policy_config.action_normalization_type
+        normalizer = DictNormalizer(config.normalization_stats, key_to_norm_type=key_to_norm_type)
         self.nets["normalizer"] = normalizer
         
         # make sure outputs of all obs encoder have same feature dim as transformer's feature dim

@@ -3,7 +3,6 @@ import torch.nn as nn
 import torchvision
 import numpy as np
 import torch.nn.functional as F
-from robomimic.models.obs_core import CropRandomizer
 
 class TranslationAug(nn.Module):
     """
@@ -25,6 +24,7 @@ class TranslationAug(nn.Module):
         self.crop_height = input_shape[1]
         self.crop_width = input_shape[2]
 
+        from robomimic.models.obs_core import CropRandomizer
         self.crop_randomizer = CropRandomizer(input_shape=pad_output_shape,
                                               crop_height=input_shape[1],
                                               crop_width=input_shape[2])
@@ -39,7 +39,6 @@ class TranslationAug(nn.Module):
                 out = out.reshape(batch_size, temporal_len, img_c, img_h, img_w)
             else:
                 batch_size, img_c, img_h, img_w = x.shape
-                x = x.reshape(batch_size, img_c, img_h, img_w)
                 out = F.pad(x, pad=(self.pad_translation, ) * 4, mode="replicate")
                 out = self.crop_randomizer.forward_in(out)
                 out = out.reshape(batch_size, img_c, img_h, img_w)

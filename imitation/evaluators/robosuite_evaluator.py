@@ -1,11 +1,13 @@
 import numpy as np
 from tqdm import tqdm
 import robosuite as suite
+from imitation.wrappers.robosuite_wrappers import RobosuiteImageFlipWrapper
 
 class RobosuiteEvaluator:
 
     def __init__(self, eval_config):
-        self.env = suite.make(**eval_config.env_config)
+        # need to flip imgs in the environment
+        self.env = RobosuiteImageFlipWrapper(suite.make(**eval_config.env_config))
 
         self.n_rollouts = eval_config.n_rollouts
         self.max_steps = eval_config.max_steps
@@ -24,7 +26,7 @@ class RobosuiteEvaluator:
                 obs, reward, done, _ = self.env.step(action)
                 
                 # self.env.render()
-                if done:
+                if self.env.check_success():
                     success[n] = 1
                     timsteps[n] = steps
                     break

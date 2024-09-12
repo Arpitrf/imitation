@@ -51,7 +51,8 @@ policy_config = AttrDict(
     action_head=MDN,
     action_head_kwargs=dict(
         num_gaussians=5
-    )
+    ),
+    action_normalization_type='gaussian',
 )
 
 observation_config = AttrDict(
@@ -69,11 +70,11 @@ observation_config = AttrDict(
             "tiago_head_depth",
         ],
     ),
-    obs_keys_to_normalize = [
-        "right",
-        "base_delta_pose",
+    obs_keys_to_normalize = {
+        "right": 'gaussian',
+        "base_delta_pose": 'gaussian',
         # "base_velocity",
-    ],
+    },
     encoder = AttrDict(
         low_dim = AttrDict(
             core_class=LowDimCore,

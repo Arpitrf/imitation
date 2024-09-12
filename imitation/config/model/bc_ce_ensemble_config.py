@@ -20,7 +20,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/learning2look/data/skill_color_pnp_n200.h5"],
+    data=["/home/shivin/Desktop/imitation/data/old/skill_color_pnp_n200.h5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=1,
@@ -56,11 +56,11 @@ observation_config = AttrDict(
         ],
         depth = [],
     ),
-    obs_keys_to_normalize = [
-        "robot0_eef_pos",
-        "robot0_eef_quat",
-        "robot0_gripper_qpos",
-    ],
+    obs_keys_to_normalize = {
+        "robot0_eef_pos": 'gaussian',
+        "robot0_eef_quat": 'gaussian',
+        "robot0_gripper_qpos": 'gaussian',
+    },
     encoder = AttrDict(
         low_dim = AttrDict(
             core_class=None,#LowDimCore,
