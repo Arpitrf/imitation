@@ -2,12 +2,13 @@ from imitation.utils.general_utils import AttrDict
 from imitation.algo.diffusion_policy import DiffusionPolicy
 from imitation.models.image_nets import ResNet18, SpatialSoftmax
 from imitation.models.obs_nets import VisionCore, LowDimCore
-from imitation.utils.dataset import SequenceDatasetMultiFile
+from imitation.data.dataset import SequenceDataset
 import torch.nn as nn
 import diffusers
 from collections import OrderedDict
 
-seq_length = 8
+window_size = 2
+action_horizon = 8
 
 train_config = AttrDict(
     output_dir="/home/shivin/imitation/experiments/",
@@ -22,30 +23,26 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/imitation/data/multi_stage_n300.h5"],
-    dataset_class=SequenceDatasetMultiFile,
+    data=["/home/shivin/compi/data/formatted/spiral.h5"],
+    dataset_class=SequenceDataset,
     dataset_kwargs=dict(
-        seq_length=seq_length,
-        pad_seq_length=True,
-        frame_stack=1,
-        pad_frame_stack=True,
         dataset_keys=['actions'],
-        hdf5_cache_mode='low_dim',
-        hdf5_use_swmr=True
+        window_size=window_size,
+        action_horizon=action_horizon,
     ),
-    num_workers=2
+    num_workers=0
 )
 
 policy_config = AttrDict(
     policy_class=DiffusionPolicy,
-    horizon=seq_length,
-    n_obs_steps=2,
+    horizon=action_horizon,
+    n_obs_steps=window_size,
+    n_action_steps=action_horizon,
     diffusion_step_embed_dim=128,
     down_dims=[256,512,1024],
     kernel_size=5,
     n_groups=8,
     cond_predict_scale=True,
-    n_action_steps=seq_length,
     input_pertub=0.1,
 
     use_ema=False,
@@ -57,7 +54,7 @@ policy_config = AttrDict(
         beta_start=1e-4,
         beta_end=2e-2,
         beta_schedule="squaredcos_cap_v2",
-        clip_sample=True,
+        clip_sample=False,
         set_alpha_to_one=True,
         steps_offset=0,
         prediction_type='epsilon'
@@ -68,11 +65,11 @@ policy_config = AttrDict(
     #     beta_start=1e-4,
     #     beta_end=2e-2,
     #     beta_schedule="squaredcos_cap_v2",
-    #     clip_sample=True,
+    #     clip_sample=False,
     #     variance_type='fixed_small',
     #     prediction_type='epsilon'
     # ),
-    action_normalization_type=None, #'gaussian', 'bounds'
+    action_normalization_type='gaussian', #'bounds'
 )
 
 observation_config = AttrDict(
@@ -125,14 +122,20 @@ observation_config = AttrDict(
     )
 )
 
-from l2l.config.env.robosuite.multi_stage import env_config
-from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
+from imitation.evaluators.vis_action_distribution import VisActionDistribution
 evaluator_config = AttrDict(
-    evaluator=RobosuiteEvaluator,
-    env_config = env_config,
-    n_rollouts = 10,
-    max_steps = 100,
+    evaluator=VisActionDistribution,
+    evaluator_config=AttrDict()
 )
+
+# from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
+# from l2l.config.env.robosuite.multi_stage import env_config
+# evaluator_config = AttrDict(
+#     evaluator=RobosuiteEvaluator,
+#     env_config = env_config,
+#     n_rollouts = 10,
+#     max_steps = 100,
+# )
 
 config = AttrDict(
     train_config=train_config,

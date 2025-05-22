@@ -3,7 +3,7 @@ from imitation.algo.bc_ce import BC_CrossEntropy
 from imitation.models.distribution_nets import MDN, Gaussian
 from imitation.models.image_nets import ResNet18, ResNet34, SpatialSoftmax, R3M, VisionTransformer
 from imitation.models.obs_nets import VisionCore, LowDimCore
-from imitation.utils.dataset import SequenceDatasetMultiFile
+from imitation.data.dataset_old import SequenceDatasetMultiFile
 import torch.nn as nn
 from collections import OrderedDict
 
@@ -97,17 +97,8 @@ observation_config = AttrDict(
     )
 )
 
-from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
-
-from l2l.config.env.robosuite.skill_color_pnp import env_config
-evaluator_config = AttrDict(
-    evaluator=RobosuiteEvaluator,
-    env_config = env_config,
-    n_rollouts = 10,
-    max_steps = 10,
-)
-
-# from l2l.config.env.robosuite.skill_camera_color_pnp import env_config
+# from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
+# from l2l.config.env.robosuite.skill_color_pnp import env_config
 # evaluator_config = AttrDict(
 #     evaluator=RobosuiteEvaluator,
 #     env_config = env_config,
@@ -120,5 +111,5 @@ config = AttrDict(
     data_config=data_config,
     observation_config=observation_config,
     policy_config=policy_config,
-    evaluator_config=evaluator_config,
+    evaluator_config=None,
 )

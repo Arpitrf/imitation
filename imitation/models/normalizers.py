@@ -30,15 +30,15 @@ class DictNormalizer(nn.Module):
             return self.normalizers[key].normalize(x)
         return x
 
-    def denormalize(self, x):
+    def unnormalize(self, x):
         for key in x.keys():
             if key in self.normalizers:
-                x[key] = self.denormalize_by_key(x[key], key)
+                x[key] = self.unnormalize_by_key(x[key], key)
         return x
     
-    def denormalize_by_key(self, x, key):
+    def unnormalize_by_key(self, x, key):
         if key in self.normalizers:
-            return self.normalizers[key].denormalize(x)
+            return self.normalizers[key].unnormalize(x)
         return x
 
 class GaussianNormalizer(nn.Module):
@@ -53,7 +53,7 @@ class GaussianNormalizer(nn.Module):
     def normalize(self, x):
         return (x - self.mean) / self.std
     
-    def denormalize(self, x):
+    def unnormalize(self, x):
         return x * self.std + self.mean
     
     def __repr__(self):
@@ -71,7 +71,7 @@ class BoundNormalizer(nn.Module):
     def normalize(self, x):
         return (2 * (x - self.min) / (self.max - self.min)) - 1
 
-    def denormalize(self, x):
+    def unnormalize(self, x):
         return ((x + 1) / 2) * (self.max - self.min) + self.min
 
     def __repr__(self):

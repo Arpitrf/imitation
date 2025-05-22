@@ -106,7 +106,7 @@ class BC(BaseAlgo):
         output = self.forward({'obs': obs})
         action = output['action_dist'].sample()
 
-        action = self.nets["normalizer"].denormalize_by_key(action, 'actions') 
+        action = self.nets["normalizer"].unnormalize_by_key(action, 'actions') 
 
         self.train() 
         return action[0].cpu().numpy()

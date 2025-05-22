@@ -159,7 +159,7 @@ class BCTransformer(BaseAlgo):
         dist = self.nets['action_head'](x[:, -1])
         action = dist.sample()
 
-        action =  self.nets["normalizer"].denormalize_by_key(action, 'actions')
+        action =  self.nets["normalizer"].unnormalize_by_key(action, 'actions')
 
         self.train() 
         return action[0].cpu().numpy()

@@ -66,3 +66,8 @@ def freeze_module(module):
     for child in module.children():
         for param in child.parameters():
             param.requires_grad = False
+
+def unfreeze_module(module):
+    for child in module.children():
+        for param in child.parameters():
+            param.requires_grad = True

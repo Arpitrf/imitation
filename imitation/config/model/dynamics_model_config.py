@@ -3,7 +3,7 @@ from imitation.algo.dynamics_model import ReconstructionDynamicsModel, Reconstru
 from imitation.models.distribution_nets import MDN, Gaussian
 from imitation.models.image_nets import ResNet18, ResNet34, SpatialSoftmax, R3M, VisionTransformer
 from imitation.models.obs_nets import VisionCore, LowDimCore
-from imitation.utils.dataset import SequenceDatasetMultiFile
+from imitation.data.dataset_old import SequenceDatasetMultiFile
 import torch.nn as nn
 from collections import OrderedDict
 

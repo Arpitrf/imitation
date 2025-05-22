@@ -103,9 +103,9 @@ class DiffusionPolicy(BaseAlgo):
         return None
     
     def compute_loss(self, batch):
-        actions = batch['actions']
+        actions = batch['actions'][:, -1]
         actions = self.nets["normalizer"].normalize_by_key(actions, 'actions')
-        B, T = actions.shape[:2]
+        B = actions.shape[0]
 
         # obs as global cond
         required_obs = recursive_dict_list_tuple_apply(batch['obs'], {torch.Tensor: lambda x: x[:, :self.n_obs_steps, ...].clone()})
@@ -122,13 +122,9 @@ class DiffusionPolicy(BaseAlgo):
             (B,), device=actions.device
         ).long()
 
-        noisy_actions = self.noise_scheduler.add_noise(
-            actions, noise_new, timesteps
-        )
+        noisy_actions = self.noise_scheduler.add_noise(actions, noise_new, timesteps)
 
-        pred = self.nets["model"](
-            noisy_actions, timesteps, global_cond=global_cond
-        )
+        pred = self.nets["model"](noisy_actions, timesteps, global_cond=global_cond)
 
         pred_type = self.noise_scheduler.config.prediction_type
         if pred_type == 'epsilon':
@@ -144,14 +140,6 @@ class DiffusionPolicy(BaseAlgo):
         # loss = loss * loss_mask.type(loss.dtype)
         loss = reduce(loss, 'b t a -> b', 'mean')
         
-        if 'idx' in batch:
-            lt_5t_mask = batch['idx']<=5
-            gt_5t_mask = batch['idx']>5
-            if lt_5t_mask.sum() > 0:
-                losses.first_5_timesteps = torch.sum(lt_5t_mask*loss)/lt_5t_mask.sum()
-            if gt_5t_mask.sum() > 0:
-                losses.after_5_timesteps = torch.sum(gt_5t_mask*loss)/gt_5t_mask.sum()
-        
         losses.mse = loss.mean()
         losses.total = losses.mse
         return losses
@@ -160,13 +148,24 @@ class DiffusionPolicy(BaseAlgo):
         if self.use_ema:
             self.ema.step(self.nets)
 
-    def preprocess_obs(self, obs):
+    def preprocess_obs(self, obs, batched=False):
         obs = process_obs_dict(obs, self.config.keys_to_modality) # divides by 255 and changes hwc->chw
-        obs = recursive_dict_list_tuple_apply(
+
+        if not batched:
+            obs = recursive_dict_list_tuple_apply(
                 obs,
                 {
                     torch.Tensor: lambda x: x[None].float().to(self.device),
                     np.ndarray: lambda x: torch.from_numpy(x)[None].float().to(self.device),
+                    type(None): lambda x: x,
+                }
+            )
+        else:
+            obs = recursive_dict_list_tuple_apply(
+                obs,
+                {
+                    torch.Tensor: lambda x: x.float().to(self.device),
+                    np.ndarray: lambda x: torch.from_numpy(x).float().to(self.device),
                     type(None): lambda x: x,
                 }
             )
@@ -184,9 +183,8 @@ class DiffusionPolicy(BaseAlgo):
         model = self.nets
         if self.use_ema:
             model = self.ema.averaged_model
-
-        obs = self.preprocess_obs(obs)
-        
+    
+        obs = self.preprocess_obs(obs, batched=False)
         obs = self.nets["normalizer"].normalize(obs)
         obs_features = model["obs_encoder"](obs)
         
@@ -201,15 +199,11 @@ class DiffusionPolicy(BaseAlgo):
             return action
         
         global_cond = torch.cat(list(self.obs_queue), dim=1)
-
         pred_action = torch.randn((1, self.n_action_steps, self.action_dim), device=obs_features.device)
-
         self.noise_scheduler.set_timesteps(self.num_inference_steps)
 
         for t in self.noise_scheduler.timesteps:
-
-            model_output = model["model"](
-                pred_action, t, global_cond=global_cond)
+            model_output = model["model"](pred_action, t, global_cond=global_cond)
 
             pred_action = self.noise_scheduler.step(
                 model_output=model_output, 
@@ -217,11 +211,8 @@ class DiffusionPolicy(BaseAlgo):
                 sample=pred_action).prev_sample
         
         # unnormalize actions
-        pred_action = self.nets["normalizer"].denormalize_by_key(pred_action, 'actions')
-
-        start = self.n_obs_steps - 1
-        end = start + self.n_action_steps
-        self.action_queue.extend(pred_action[0, start:end].cpu().numpy())
+        pred_action = self.nets["normalizer"].unnormalize_by_key(pred_action, 'actions')
+        self.action_queue.extend(pred_action[0].cpu().numpy())
 
         self.train()
         action = self.action_queue.popleft()
@@ -236,20 +227,36 @@ class DiffusionPolicy(BaseAlgo):
         self.obs_queue = deque(maxlen=self.n_obs_steps)
         self.action_queue = deque(maxlen=self.n_action_steps)
 
-if __name__=='__main__':
-    from imitation.utils.general_utils import AttrDict
-    from imitation.config.model.diffusion_policy_config import config
-    from imitation.utils.file_utils import get_all_obs_keys_from_config, get_shape_metadata_from_dataset, get_obs_key_to_modality_from_config
+    @torch.no_grad()
+    def get_output(self, obs):
+        '''
+            obs expected to have no time dimension
+        '''
+        
+        self.eval()
 
-    obs_keys = get_all_obs_keys_from_config(config.observation_config)
-    obs_key_to_modality = get_obs_key_to_modality_from_config(config.observation_config)
-    shape_meta = get_shape_metadata_from_dataset(config.data_config.data[0], all_obs_keys=obs_keys, obs_key_to_modality=obs_key_to_modality)
+        model = self.nets
+        if self.use_ema:
+            model = self.ema.averaged_model
     
-    model_config = AttrDict(
-        policy_config=config.policy_config,
-        observation_config=config.observation_config,
-        keys_to_shapes=shape_meta
-    )
-    model = DiffusionPolicy(model_config)
-    
-    print(model)
+        obs = self.preprocess_obs(obs, batched=True)
+        obs = self.nets["normalizer"].normalize(obs)
+        obs_features = model["obs_encoder"](obs)
+
+        global_cond = obs_features.reshape(obs_features.shape[0], -1)
+        pred_action = torch.randn((global_cond.shape[0], self.n_action_steps, self.action_dim), device=obs_features.device)
+        self.noise_scheduler.set_timesteps(self.num_inference_steps)
+
+        for t in self.noise_scheduler.timesteps:
+            model_output = model["model"](pred_action, t, global_cond=global_cond)
+
+            pred_action = self.noise_scheduler.step(
+                model_output=model_output, 
+                timestep=t,
+                sample=pred_action).prev_sample
+        
+        # unnormalize actions
+        pred_action = self.nets["normalizer"].unnormalize_by_key(pred_action, 'actions')
+
+        self.train()
+        return pred_action.cpu().numpy()

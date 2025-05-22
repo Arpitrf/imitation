@@ -132,7 +132,7 @@ class ReconstructionDynamicsModel(BaseAlgo):
     def reconstruct_obs(self, z):
         self.eval()
         decoded_obs = self.nets["obs_decoder"](z)
-        unnormalized_decoded_obs = self.nets["normalizer"].denormalize(decoded_obs)
+        unnormalized_decoded_obs = self.nets["normalizer"].unnormalize(decoded_obs)
         self.train()
         return unnormalized_decoded_obs
     
