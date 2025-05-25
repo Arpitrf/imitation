@@ -11,8 +11,8 @@ from importlib.machinery import SourceFileLoader
 
 DEVICE = 'cuda'
 
-LOG = False
-WANDB_PROJECT_NAME = 'imitation'
+LOG = True
+WANDB_PROJECT_NAME = 'compi'
 WANDB_ENTITY_NAME = 'ut-robin'
 
 class Trainer:
@@ -28,7 +28,7 @@ class Trainer:
 
         self.evaluator = None
         if self.evaluator_config:
-            self.evaluator = self.evaluator_config.evaluator(self.evaluator_config)
+            self.evaluator = self.evaluator_config.evaluator(eval_config=self.evaluator_config, trainer=self)
 
     def train(self, n_epochs):
         self.model.train()
@@ -48,18 +48,18 @@ class Trainer:
                 for loss in losses.keys():
                     print(f'\t{loss}: {losses[loss]}', end='\n\n') 
 
-            if self.train_config.val_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.val_every_n_epochs == 0:
+            if self.train_config.val_every_n_epochs > 0 and (epoch+1) % self.train_config.val_every_n_epochs == 0:
                 val_info = self.validate()
                 if self.logger is not None:
                     self.logger.log_scalar_dict(val_info, step=epoch, phase='val')
                 
-            if self.train_config.eval_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.eval_every_n_epochs == 0:
+            if (self.evaluator is not None) and self.train_config.eval_every_n_epochs > 0 and (epoch+1) % self.train_config.eval_every_n_epochs == 0:
                 eval_info = self.evaluate()
                 if self.logger is not None:
                     self.logger.log_scalar_dict(eval_info, step=epoch, phase='eval')
 
-            if self.train_config.save_every_n_epochs > 0 and epoch > 0 and epoch % self.train_config.save_every_n_epochs == 0:
-                self.save_checkpoint(epoch)
+            if self.train_config.save_every_n_epochs > 0 and (epoch+1) % self.train_config.save_every_n_epochs == 0:
+                self.save_checkpoint(epoch+1)
 
     def train_epoch(self, epoch):
         
@@ -138,6 +138,7 @@ class Trainer:
         return val_loss
 
     def evaluate(self):
+        print("\nEvaluating policy...")
         return self.evaluator.evaluate(self.model)
 
     def create_log(self):
@@ -214,7 +215,6 @@ class Trainer:
         self.model = self.policy_config.policy_class(model_config)
         self.model.to(DEVICE)
         self.model.train()
-        print(self.model)
 
         self.optimizers, self.lr_schedulers = self.model.get_optimizers_and_schedulers(
             num_epochs=self.train_config.num_epochs,

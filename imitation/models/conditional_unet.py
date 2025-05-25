@@ -20,7 +20,8 @@ class Downsample1d(nn.Module):
 class Upsample1d(nn.Module):
     def __init__(self, dim):
         super().__init__()
-        self.conv = nn.ConvTranspose1d(dim, dim, 4, 2, 1)
+        # self.conv = nn.ConvTranspose1d(dim, dim, 3, 2, 1) # for act_horizon 1
+        self.conv = nn.ConvTranspose1d(dim, dim, 4, 2, 1) # for act_horizon 8
 
     def forward(self, x):
         return self.conv(x)
@@ -109,7 +110,8 @@ class ConditionalUnet1D(nn.Module):
         down_dims=[256,512,1024],
         kernel_size=3,
         n_groups=8,
-        cond_predict_scale=False
+        cond_predict_scale=False,
+        pos_embedding_period=10000
         ):
         super().__init__()
         all_dims = [input_dim] + list(down_dims)
@@ -117,7 +119,7 @@ class ConditionalUnet1D(nn.Module):
 
         dsed = diffusion_step_embed_dim
         diffusion_step_encoder = nn.Sequential(
-            SinusoidalPosEmb(dsed),
+            SinusoidalPosEmb(dsed, max_period=pos_embedding_period),
             nn.Linear(dsed, dsed * 4),
             nn.Mish(),
             nn.Linear(dsed * 4, dsed),
@@ -126,23 +128,6 @@ class ConditionalUnet1D(nn.Module):
         if global_cond_dim is not None:
             cond_dim += global_cond_dim
         in_out = list(zip(all_dims[:-1], all_dims[1:]))
-
-        # local_cond_encoder = None
-        # if local_cond_dim is not None:
-        #     _, dim_out = in_out[0]
-        #     dim_in = local_cond_dim
-        #     local_cond_encoder = nn.ModuleList([
-        #         # down encoder
-        #         ConditionalResidualBlock1D(
-        #             dim_in, dim_out, cond_dim=cond_dim, 
-        #             kernel_size=kernel_size, n_groups=n_groups,
-        #             cond_predict_scale=cond_predict_scale),
-        #         # up encoder
-        #         ConditionalResidualBlock1D(
-        #             dim_in, dim_out, cond_dim=cond_dim, 
-        #             kernel_size=kernel_size, n_groups=n_groups,
-        #             cond_predict_scale=cond_predict_scale)
-        #     ])
 
         mid_dim = all_dims[-1]
         self.mid_modules = nn.ModuleList([
@@ -202,11 +187,10 @@ class ConditionalUnet1D(nn.Module):
     def forward(self, 
             sample: torch.Tensor, 
             timestep: Union[torch.Tensor, float, int], 
-            local_cond=None, global_cond=None, **kwargs):
+            global_cond=None, **kwargs):
         """
         x: (B,T,input_dim)
         timestep: (B,) or int, diffusion step
-        local_cond: (B,T,local_cond_dim)
         global_cond: (B,global_cond_dim)
         output: (B,T,input_dim)
         """
@@ -222,7 +206,6 @@ class ConditionalUnet1D(nn.Module):
         # broadcast to batch dimension in a way that's compatible with ONNX/Core ML
         timesteps = timesteps.expand(sample.shape[0])
 
-
         global_feature = self.diffusion_step_encoder(timesteps)
 
         if global_cond is not None:
@@ -230,22 +213,10 @@ class ConditionalUnet1D(nn.Module):
                 global_feature, global_cond
             ], axis=-1)
         
-        # encode local features
-        # h_local = list()
-        # if local_cond is not None:
-        #     local_cond = einops.rearrange(local_cond, 'b h t -> b t h')
-        #     resnet, resnet2 = self.local_cond_encoder
-        #     x = resnet(local_cond, global_feature)
-        #     h_local.append(x)
-        #     x = resnet2(local_cond, global_feature)
-        #     h_local.append(x)
-        
         x = sample
         h = []
         for idx, (resnet, resnet2, downsample) in enumerate(self.down_modules):
             x = resnet(x, global_feature)
-            # if idx == 0 and len(h_local) > 0:
-            #     x = x + h_local[0]
             x = resnet2(x, global_feature)
             h.append(x)
             x = downsample(x)
@@ -256,8 +227,6 @@ class ConditionalUnet1D(nn.Module):
         for idx, (resnet, resnet2, upsample) in enumerate(self.up_modules):
             x = torch.cat((x, h.pop()), dim=1)
             x = resnet(x, global_feature)
-            # if idx == len(self.up_modules) and len(h_local) > 0:
-            #     x = x + h_local[1]
             x = resnet2(x, global_feature)
             x = upsample(x)
 

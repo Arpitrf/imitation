@@ -5,7 +5,7 @@ from imitation.wrappers.robosuite_wrappers import RobosuiteImageFlipWrapper
 
 class RobosuiteEvaluator:
 
-    def __init__(self, eval_config):
+    def __init__(self, eval_config, *args, **kwargs):
         # need to flip imgs in the environment
         self.env = RobosuiteImageFlipWrapper(suite.make(**eval_config.env_config))
 

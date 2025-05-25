@@ -11,31 +11,41 @@ window_size = 2
 action_horizon = 8
 
 train_config = AttrDict(
-    output_dir="/home/shivin/imitation/experiments/",
+    output_dir="/home/shivin/compi/experiments/",
     batch_size=32,
     num_epochs=1000,
     epoch_every_n_steps=500,
     log_every_n_epochs=1,
-    val_every_n_epochs=5,
-    save_every_n_epochs=25,
+    val_every_n_epochs=50,
+    save_every_n_epochs=50,
     eval_every_n_epochs=25,
     seed=1
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/compi/data/formatted/spiral.h5"],
+    data=[
+        # "/mnt/hdd2/libero/libero_10/KITCHEN_SCENE3_turn_on_the_stove_and_put_the_moka_pot_on_it_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/KITCHEN_SCENE4_put_the_black_bowl_in_the_bottom_drawer_of_the_cabinet_and_close_it_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/KITCHEN_SCENE6_put_the_yellow_and_white_mug_in_the_microwave_and_close_it_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/KITCHEN_SCENE8_put_both_moka_pots_on_the_stove_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE1_put_both_the_alphabet_soup_and_the_cream_cheese_box_in_the_basket_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE2_put_both_the_alphabet_soup_and_the_tomato_sauce_in_the_basket_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE2_put_both_the_cream_cheese_box_and_the_butter_in_the_basket_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE5_put_the_white_mug_on_the_left_plate_and_put_the_yellow_and_white_mug_on_the_right_plate_demo.hdf5",
+        # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE6_put_the_white_mug_on_the_plate_and_put_the_chocolate_pudding_to_the_right_of_the_plate_demo.hdf5",
+        "/mnt/hdd2/libero/libero_10/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy_demo.hdf5"
+    ],
     dataset_class=SequenceDataset,
     dataset_kwargs=dict(
         dataset_keys=['actions'],
         window_size=window_size,
         action_horizon=action_horizon,
     ),
-    num_workers=0
+    num_workers=2
 )
 
 policy_config = AttrDict(
     policy_class=DiffusionPolicy,
-    horizon=action_horizon,
     n_obs_steps=window_size,
     n_action_steps=action_horizon,
     diffusion_step_embed_dim=128,
@@ -75,20 +85,20 @@ policy_config = AttrDict(
 observation_config = AttrDict(
     obs = OrderedDict(
         low_dim = [
-            "robot0_eef_pos",
-            "robot0_eef_quat",
-            "robot0_gripper_qpos",
+            "ee_pos",
+            "ee_ori",
+            "gripper_states",
         ],
         rgb = [
-            "agentview_image",
-            "robot0_eye_in_hand_image",
+            "agentview_rgb",
+            "eye_in_hand_rgb",
         ],
         depth = [],
     ),
     obs_keys_to_normalize = {
-        "robot0_eef_pos": 'gaussian',
-        "robot0_eef_quat": 'gaussian',
-        "robot0_gripper_qpos": 'gaussian',
+        "ee_pos": 'gaussian',
+        "ee_ori": 'gaussian',
+        "gripper_states": 'gaussian',
     },
     encoder = AttrDict(
         low_dim = AttrDict(
@@ -122,10 +132,15 @@ observation_config = AttrDict(
     )
 )
 
-from imitation.evaluators.vis_action_distribution import VisActionDistribution
+from imitation.evaluators.libero_evaluator import LiberoEvaluator
 evaluator_config = AttrDict(
-    evaluator=VisActionDistribution,
-    evaluator_config=AttrDict()
+    evaluator=LiberoEvaluator,
+    task_id=5,  # Change this to the desired task ID
+    num_envs=25,
+    total_evals=25,
+    num_steps=500,
+    save_vid=False,
+    save_path='/home/shivin/compi/experiments/videos',
 )
 
 # from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
