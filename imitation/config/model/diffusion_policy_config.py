@@ -133,7 +133,7 @@ observation_config = AttrDict(
 )
 
 from imitation.evaluators.libero_evaluator import LiberoEvaluator
-evaluator_config = AttrDict(
+evaluator_config1 = AttrDict(
     evaluator=LiberoEvaluator,
     task_id=5,  # Change this to the desired task ID
     num_envs=25,
@@ -141,6 +141,18 @@ evaluator_config = AttrDict(
     num_steps=500,
     save_vid=False,
     save_path='/home/shivin/compi/experiments/videos',
+)
+
+from imitation.evaluators.vis_action_distribution import VisActionDistribution
+evaluator_config2 = AttrDict(
+    evaluator=VisActionDistribution,
+    n_points=1000, 
+)
+
+from imitation.evaluators.base_evaluator import MultiEvals
+evaluator_config = AttrDict(
+    evaluator=MultiEvals,
+    evaluator_configs=[evaluator_config1, evaluator_config2],
 )
 
 # from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator

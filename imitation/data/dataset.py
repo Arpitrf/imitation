@@ -15,6 +15,8 @@ from imitation.utils.general_utils import AttrDict
 from imitation.utils.tensor_utils import pad_sequence
 from imitation.utils.obs_utils import process_obs_dict
 
+
+# adapted from robomimic: https://github.com/ARISE-Initiative/robomimic.git
 class SequenceDataset(torch.utils.data.Dataset):
     SPLIT = AttrDict(train= 0.95, val= 0.05)
 

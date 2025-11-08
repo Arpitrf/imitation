@@ -115,3 +115,24 @@ class WandBLogger:
     def visualize(self, *args, **kwargs):
         """Subclasses can implement this method to visualize training results."""
         pass
+
+    def log_multi_modal_dict(self, d, step=None, phase=''):
+        key_to_modality = d.get('key_to_modality', {})
+
+        if 'key_to_modality' in d:
+            del d['key_to_modality']
+        for k, v in d.items():
+            if (k not in key_to_modality) or key_to_modality[k] == 'scalar':
+                self.log_scalar(v, k, step=step, phase=phase)
+            elif key_to_modality[k] == 'histogram':
+                self.log_histogram(v, k, step=step, phase=phase)
+            elif key_to_modality[k] == 'video':
+                self.log_videos(v, k, step=step)
+            elif key_to_modality[k] == 'image':
+                self.log_images(v, k, step=step, phase=phase)
+            elif key_to_modality[k] == 'gif':
+                self.log_gif(v, k, step=step, phase=phase)
+            elif key_to_modality[k] == 'plot':
+                self.log_plot(v, k, step=step)
+            else:
+                raise ValueError(f"Unknown modality for key {k}: {key_to_modality[k]}")

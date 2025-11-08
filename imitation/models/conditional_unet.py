@@ -9,6 +9,8 @@ from imitation.models.positional_embedding import SinusoidalPosEmb
 
 logger = logging.getLogger(__name__)
 
+# following diffusion policy implementation: https://github.com/real-stanford/diffusion_policy.git
+
 class Downsample1d(nn.Module):
     def __init__(self, dim):
         super().__init__()

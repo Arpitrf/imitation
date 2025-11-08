@@ -11,9 +11,9 @@ from importlib.machinery import SourceFileLoader
 
 DEVICE = 'cuda'
 
-LOG = True
-WANDB_PROJECT_NAME = 'compi'
-WANDB_ENTITY_NAME = 'ut-robin'
+LOG = False
+WANDB_PROJECT_NAME = ''
+WANDB_ENTITY_NAME = ''
 
 class Trainer:
 
@@ -56,7 +56,7 @@ class Trainer:
             if (self.evaluator is not None) and self.train_config.eval_every_n_epochs > 0 and (epoch+1) % self.train_config.eval_every_n_epochs == 0:
                 eval_info = self.evaluate()
                 if self.logger is not None:
-                    self.logger.log_scalar_dict(eval_info, step=epoch, phase='eval')
+                    self.logger.log_multi_modal_dict(eval_info, step=epoch, phase='eval')
 
             if self.train_config.save_every_n_epochs > 0 and (epoch+1) % self.train_config.save_every_n_epochs == 0:
                 self.save_checkpoint(epoch+1)

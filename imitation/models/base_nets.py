@@ -22,6 +22,7 @@ class MLP(nn.Module):
             if i < len(layer_dims) - 1:
                 if normalization is not None:
                     net_list.append(normalization(layer_dims[i]))
+                    # net_list.append(normalization)
                 net_list.append(activation)
             else:
                 if output_activation is not None:

@@ -133,7 +133,7 @@ class LiberoEvaluator:
                 video_path = f"{self.eval_config.out_dir}/{language_instruction}_{init_set}.mp4"
                 write_video(video_path, np.flip(video, axis=1).astype(np.uint8))
 
-        return {"task_success": task_success / total_evals}
+        return {"eval_success": task_success / total_evals}
     
     def rollout_policy(self, policy, obs):
     
@@ -182,7 +182,7 @@ if __name__ == "__main__":
     # base_path = '/home/shivin/compi/experiments/diffusion_book-caddy_unet3/weights'
 
     weight_list = os.listdir(base_path)
-    weight_list = sorted(weight_list, key=lambda x: int(x.split('_')[1][2:].split('.')[0]), reverse=False)[:1]
+    weight_list = sorted(weight_list, key=lambda x: int(x.split('_')[1][2:].split('.')[0]), reverse=True)[:1]
 
     evaluator = LiberoEvaluator(eval_config)
     for weight in weight_list:
