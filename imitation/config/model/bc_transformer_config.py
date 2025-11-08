@@ -8,7 +8,7 @@ import torch.nn as nn
 from collections import OrderedDict
 
 train_config = AttrDict(
-    output_dir="/home/shivin/Desktop/imitation/experiments/",
+    output_dir="/home/shivin/compi/experiments/",
     batch_size=16,
     num_epochs=1000,
     epoch_every_n_steps=500,
@@ -20,7 +20,7 @@ train_config = AttrDict(
 )
 
 data_config = AttrDict(
-    data=["/home/shivin/imitation/data/multi_stage_n300.h5"],
+    data=["/mnt/hdd2/libero/libero_10/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy_demo.hdf5"],
     dataset_class=SequenceDatasetMultiFile,
     dataset_kwargs=dict(
         seq_length=10,
@@ -55,20 +55,20 @@ policy_config = AttrDict(
 observation_config = AttrDict(
     obs = OrderedDict(
         low_dim = [
-            "robot0_eef_pos",
-            "robot0_eef_quat",
-            "robot0_gripper_qpos",
+            "ee_pos",
+            "ee_ori",
+            "gripper_states",
         ],
         rgb = [
-            "agentview_image",
-            "robot0_eye_in_hand_image",
+            "agentview_rgb",
+            "eye_in_hand_rgb",
         ],
         depth = [],
     ),
     obs_keys_to_normalize = {
-        "robot0_eef_pos": 'gaussian',
-        "robot0_eef_quat": 'gaussian',
-        "robot0_gripper_qpos": 'gaussian',
+        "ee_pos": 'gaussian',
+        "ee_ori": 'gaussian',
+        "gripper_states": 'gaussian',
     },
     encoder = AttrDict(
         low_dim = AttrDict(
@@ -102,7 +102,8 @@ observation_config = AttrDict(
     )
 )
 
-from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
+evaluator_config = None
+# from imitation.evaluators.robosuite_evaluator import RobosuiteEvaluator
 # from l2l.config.env.robosuite.color_lift import env_config
 # evaluator_config = AttrDict(
 #     evaluator=RobosuiteEvaluator,
@@ -117,5 +118,5 @@ config = AttrDict(
     data_config=data_config,
     observation_config=observation_config,
     policy_config=policy_config,
-    evaluator_config=None,
+    evaluator_config=evaluator_config,
 )
