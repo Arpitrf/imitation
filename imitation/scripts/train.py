@@ -12,7 +12,7 @@ from importlib.machinery import SourceFileLoader
 DEVICE = 'cuda'
 
 LOG = False
-WANDB_PROJECT_NAME = ''
+WANDB_PROJECT_NAME = 'bad2good'
 WANDB_ENTITY_NAME = ''
 
 class Trainer:
@@ -87,6 +87,7 @@ class Trainer:
             for i in range(len(self.optimizers)):
                 self.optimizers[i].zero_grad()
 
+            # breakpoint()
             losses = self.model.compute_loss(batch)
             losses.total.backward()
 
@@ -231,4 +232,6 @@ if __name__=='__main__':
     args = parser.parse_args()
 
     trainer = Trainer(config_path=args.config, exp_name=args.exp_name)
+    print("Trainer created. Starting training...")
+    # breakpoint()
     trainer.train(n_epochs=trainer.train_config.num_epochs)

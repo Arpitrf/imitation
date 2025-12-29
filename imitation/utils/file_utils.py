@@ -28,6 +28,8 @@ def get_shape_metadata_from_dataset(dataset_path, all_obs_keys, obs_key_to_modal
 
     # action dimension
     shape_meta['ac_dim'] = f[f"data/{demo_id}/actions"].shape[1]
+    # TODO: Handle this as for the Q-function training, the action shpae is (T, 1, action_dim)
+    shape_meta['ac_dim'] = 3
 
     obs_shape_meta = {}
     for k in sorted(all_obs_keys):

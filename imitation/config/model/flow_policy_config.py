@@ -11,13 +11,13 @@ window_size = 2
 action_horizon = 8
 
 train_config = AttrDict(
-    output_dir="/home/shivin/compi/experiments/",
+    output_dir="/home/arpit/test_projects/bad2good/imitation/experiments/",
     batch_size=32,
     num_epochs=1000,
-    epoch_every_n_steps=500,
+    epoch_every_n_steps=250, # original 500
     log_every_n_epochs=1,
     val_every_n_epochs=50,
-    save_every_n_epochs=50,
+    save_every_n_epochs=1,
     eval_every_n_epochs=25,
     seed=1
 )
@@ -33,7 +33,9 @@ data_config = AttrDict(
         # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE2_put_both_the_cream_cheese_box_and_the_butter_in_the_basket_demo.hdf5",
         # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE5_put_the_white_mug_on_the_left_plate_and_put_the_yellow_and_white_mug_on_the_right_plate_demo.hdf5",
         # "/mnt/hdd2/libero/libero_10/LIVING_ROOM_SCENE6_put_the_white_mug_on_the_plate_and_put_the_chocolate_pudding_to_the_right_of_the_plate_demo.hdf5",
-        "/mnt/hdd2/libero/libero_10/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy_demo.hdf5"
+        # "/mnt/hdd2/libero/libero_10/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy_demo.hdf5"
+        # "/home/arpit/test_projects/bad2good/place_glass_playback.hdf5"
+        "/home/arpit/test_projects/bad2good/data/playback_data/2d_nav_playback.hdf5"
     ],
     dataset_class=SequenceDataset,
     dataset_kwargs=dict(
@@ -69,20 +71,23 @@ policy_config = AttrDict(
 observation_config = AttrDict(
     obs = OrderedDict(
         low_dim = [
-            "ee_pos",
-            "ee_ori",
-            "gripper_states",
+            "right_eef_pos",
+            "right_eef_ori",
+            "right_gripper_states",
+            # "robot_kgyvra::proprio"
         ],
         rgb = [
-            "agentview_rgb",
-            "eye_in_hand_rgb",
+            # "robot_kgyvra::robot_kgyvra:eyes:Camera:0::rgb",
+            # "robot_kgyvra::robot_kgyvra:left_eef_link:Camera:0::rgb",
+            # "robot_kgyvra::robot_kgyvra:right_eef_link:Camera:0::rgb",
+            "external_sensor0_rgb"
         ],
         depth = [],
     ),
     obs_keys_to_normalize = {
-        "ee_pos": 'gaussian',
-        "ee_ori": 'gaussian',
-        "gripper_states": 'gaussian',
+        # "robot_kgyvra::proprio": 'gaussian',
+        "right_eef_ori": 'gaussian',
+        "right_gripper_states": 'gaussian',
     },
     encoder = AttrDict(
         low_dim = AttrDict(

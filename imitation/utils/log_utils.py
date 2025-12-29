@@ -48,7 +48,8 @@ class WandBLogger:
         self.log_path = path
         print("INIT WANDB")
         wandb.init(
-            resume=exp_name,
+            name=exp_name,
+            resume="never",
             project=project_name,
             config=filtered_config,
             dir=path,

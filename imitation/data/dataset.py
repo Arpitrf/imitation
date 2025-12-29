@@ -372,4 +372,7 @@ class SequenceDataset(torch.utils.data.Dataset):
         traj['actions'] = self.get_dataset_for_ep(file_id, demo_id, "actions")[:]
         traj['actions'] = traj['actions'].take(action_chunk_indices, axis=0)
 
+        # # TODO: Make this systematic. This is to get the base actions only
+        # traj["actions"] = traj["actions"][..., :3]
+
         return traj

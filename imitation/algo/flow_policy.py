@@ -1,6 +1,8 @@
 import numpy as np
+np.set_printoptions(precision=3, suppress=True)
 import copy
 import torch
+torch.set_printoptions(precision=3, sci_mode=False)
 import torch.nn as nn
 import torch.nn.functional as F
 
@@ -101,6 +103,7 @@ class FlowPolicy(BaseAlgo):
     def psi_t(self, x: torch.FloatTensor, x1: torch.FloatTensor, t: torch.FloatTensor) -> torch.FloatTensor:
         """Conditional Flow"""
         t = t[:, None, None]  # (B, 1, 1)
+        # TODO: check how this compares to the simple implementation of (1-t)x0 + tx1
         return (1 - (1 - self.flow_time_sampler.flow_sig_min) * t) * x + t * x1
     
     def compute_loss(self, batch):
@@ -116,6 +119,7 @@ class FlowPolicy(BaseAlgo):
         global_cond = obs_features.reshape(B, -1)
 
         noise = torch.randn_like(actions, device=actions.device)
+        breakpoint()
         timesteps = self.flow_time_sampler.sample_fm_time(B).to(actions.device)
         psi_t = self.psi_t(noise, actions, timesteps)
 
@@ -198,6 +202,8 @@ class FlowPolicy(BaseAlgo):
         self.action_queue.extend(pred_action.cpu().numpy())
 
         self.train()
+        
+        # TODO: Incorporate action chunck execution here
         action = self.action_queue.popleft()
         return action
 
